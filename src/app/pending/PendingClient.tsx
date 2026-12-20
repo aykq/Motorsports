@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { signIn, signOut, useSession } from "next-auth/react";
+import { useEffect, useRef, useState } from "react";
+import { signOut, useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 
 interface PendingClientProps {
   hasSession: boolean;
-  userId: string;
   userName: string | null;
   userEmail: string | null;
 }
@@ -17,10 +16,11 @@ function clearPendingCookie() {
   document.cookie = "mshub-pending=; max-age=0; path=/";
 }
 
-export function PendingClient({ hasSession, userId, userName, userEmail }: PendingClientProps) {
+export function PendingClient({ hasSession, userName, userEmail }: PendingClientProps) {
   const t = useTranslations("pending");
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const { update } = useSession();
+  const [linkSent, setLinkSent] = useState(false);
   // update() re-renders SessionProvider (loading state toggles), which changes
   // this function's identity — a ref avoids that identity change re-triggering
   // the effect below mid-flight (it would tear down the interval/SSE before
@@ -40,11 +40,8 @@ export function PendingClient({ hasSession, userId, userName, userEmail }: Pendi
         await updateRef.current({});
         window.location.href = "/";
       } else {
-        const result = await signIn("pending-approval", { userId, redirect: false });
-        if (result && !result.error) {
-          clearPendingCookie();
-          window.location.href = "/";
-        }
+        clearPendingCookie();
+        setLinkSent(true);
       }
     }
 
@@ -97,7 +94,7 @@ export function PendingClient({ hasSession, userId, userName, userEmail }: Pendi
       es.close();
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [hasSession, userId]);
+  }, [hasSession]);
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-background px-4">
@@ -118,7 +115,7 @@ export function PendingClient({ hasSession, userId, userName, userEmail }: Pendi
 
           <div className="space-y-2">
             <h1 className="text-xl font-semibold">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("description")}</p>
+            <p className="text-sm text-muted-foreground">{linkSent ? t("linkSent") : t("description")}</p>
           </div>
 
           {(userName || userEmail) && (

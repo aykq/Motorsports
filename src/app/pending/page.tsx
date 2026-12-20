@@ -28,7 +28,6 @@ export default async function PendingPage() {
       <SessionProvider session={session} refetchOnWindowFocus={false}>
         <PendingClient
           hasSession={true}
-          userId={session.user.id}
           userName={session.user?.name ?? null}
           userEmail={session.user?.email ?? null}
         />
@@ -51,7 +50,6 @@ export default async function PendingPage() {
       <SessionProvider session={null} refetchOnWindowFocus={false}>
         <PendingClient
           hasSession={false}
-          userId={pendingUserId}
           userName={user.name ?? null}
           userEmail={user.email ?? null}
         />

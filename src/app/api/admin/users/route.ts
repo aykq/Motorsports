@@ -4,6 +4,9 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin-guard";
+import { signIn } from "@/lib/auth";
+import { broadcastUserStatus } from "@/lib/sse";
+import { logError } from "@/lib/error-log";
 
 export async function GET() {
   const adminId = await requireAdmin();
@@ -41,7 +44,20 @@ export async function POST(req: Request) {
     await db.delete(users).where(eq(users.id, userId));
   } else {
     const statusMap = { approve: "approved", block: "blocked", pending: "pending" } as const;
+    const current = await db.query.users.findFirst({
+      where: eq(users.id, userId),
+      columns: { email: true, status: true },
+    });
     await db.update(users).set({ status: statusMap[action] }).where(eq(users.id, userId));
+    broadcastUserStatus(userId, { status: statusMap[action] });
+
+    if (action === "approve" && current?.email && current.status === "pending") {
+      try {
+        await signIn("nodemailer", { email: current.email, redirect: false, callbackUrl: "/" });
+      } catch (err) {
+        logError({ source: "admin/users/approval-email", severity: "warning", message: err instanceof Error ? err.message : String(err) });
+      }
+    }
   }
 
   return NextResponse.json({ ok: true });

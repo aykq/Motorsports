@@ -1,7 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import Nodemailer from "next-auth/providers/nodemailer";
-import Credentials from "next-auth/providers/credentials";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { db } from "@/db";
 import { accounts, sessions, users, verificationTokens } from "@/db/schema";
@@ -123,19 +122,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
       },
     }),
-    Credentials({
-      id: "pending-approval",
-      credentials: { userId: {} },
-      authorize: async ({ userId }) => {
-        if (!userId || typeof userId !== "string") return null;
-        const user = await db.query.users.findFirst({
-          where: eq(users.id, userId),
-          columns: { id: true, email: true, name: true, image: true, status: true, role: true, language: true, theme: true },
-        });
-        if (!user || user.status !== "approved") return null;
-        return user;
-      },
-    }),
     ...devProviders,
   ],
   events: {
@@ -158,8 +144,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           .where(eq(users.id, user.id));
       }
 
-      // nodemailer ve pending-approval için bildirim gönderilmez
-      if (account?.provider === "nodemailer" || account?.provider === "pending-approval") return;
+      if (account?.provider === "nodemailer") return;
       // dev-credentials için de bildirim gönderilmez
       if (account?.provider === "dev-credentials") return;
 

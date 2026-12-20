@@ -104,8 +104,9 @@
     "rateLimited": "Too many attempts. Please wait a moment."
   },
   "pending": {
+    "linkSent": "Your account is approved. We sent a sign-in link to your email address.",
     "title": "Awaiting Approval",
-    "description": "Your account is under review. You will be redirected automatically once approved.",
+    "description": "Your account is under review. Please wait.",
     "emailNote": "You will also receive an email notification when your account is approved.",
     "signOut": "Sign Out"
   },

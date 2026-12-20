@@ -104,8 +104,9 @@
     "rateLimited": "Çok fazla deneme. Lütfen bir süre bekleyin."
   },
   "pending": {
+    "linkSent": "Hesabınız onaylandı. Giriş bağlantısını e-posta adresinize gönderdik.",
     "title": "Onay Bekleniyor",
-    "description": "Hesabınız inceleniyor. Onaylandığında otomatik olarak yönlendirileceksiniz.",
+    "description": "Hesabınız inceleniyor. Lütfen bekleyin.",
     "emailNote": "Onaylandığında e-posta adresinize de bildirim gönderilecek.",
     "signOut": "Çıkış Yap"
   },

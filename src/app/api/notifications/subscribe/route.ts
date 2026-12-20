@@ -31,8 +31,15 @@ export async function GET(request: Request) {
 const knownSlug = z.string().refine((s) => !!getAdapter(s), { message: "Unknown series" });
 const sessionPreferencesSchema = z.record(z.string(), z.array(z.string())).optional();
 
+// The server POSTs to this URL, so only real browser push services are accepted.
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
+const pushEndpoint = z.string().url().refine((value) => {
+  const url = URL.parse(value);
+  return url?.protocol === "https:" && PUSH_HOSTS.test(url.hostname);
+}, { message: "Unknown push service" });
+
 const subscribeSchema = z.object({
-  endpoint: z.string().url(),
+  endpoint: pushEndpoint,
   keys: z.object({ p256dh: z.string(), auth: z.string() }),
   seriesEnabled: z.array(knownSlug).default([]),
   sessionPreferences: sessionPreferencesSchema,
@@ -41,6 +48,7 @@ const subscribeSchema = z.object({
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.status !== "approved") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const parsed = subscribeSchema.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
