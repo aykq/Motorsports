@@ -148,7 +148,7 @@ describe("syncRaceDetails", () => {
     expect(storedDetail(1)?.tireStints).toHaveLength(1);
   });
 
-  it.fails.each(["qualifyingResults", "sprintResults", "pitStops", "driverStandingsAfter", "teamStandingsAfter"] as const)(
+  it.each(["qualifyingResults", "sprintResults", "pitStops", "driverStandingsAfter", "teamStandingsAfter"] as const)(
     "keeps stored %s when a refetch gets nothing",
     async (field) => {
       await seedDetail(1, weekendDetail());
@@ -159,7 +159,16 @@ describe("syncRaceDetails", () => {
     }
   );
 
-  it.fails("keeps the sprint completion flag when a refetch gets nothing", async () => {
+  it("keeps the stored race control translation when a later refetch gets nothing", async () => {
+    await seedDetail(1, { ...weekendDetail(), raceControl: [{ message: "RED FLAG" } as never], raceControlTr: ["KIRMIZI"] });
+    vi.setSystemTime(NOW + 3 * DAY);
+
+    await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+    expect(storedDetail(1)?.raceControlTr).toEqual(["KIRMIZI"]);
+  });
+
+  it("keeps the sprint completion flag when a refetch gets nothing", async () => {
     await seedDetail(1, weekendDetail());
 
     await settle(syncRaceDetails("f1", 2026, [completedRace()]));
@@ -207,7 +216,7 @@ describe("syncPendingRaceControl", () => {
     expect(storedDetail(1)).toEqual(weekendDetail());
   });
 
-  it.fails.each(["qualifyingResults", "sprintResults", "practice1Results", "tireStints", "pitStops"] as const)(
+  it.each(["qualifyingResults", "sprintResults", "practice1Results", "tireStints", "pitStops"] as const)(
     "does not erase stored %s when only race control succeeds",
     async (field) => {
       await seedDetail(1, weekendDetail());
@@ -220,7 +229,7 @@ describe("syncPendingRaceControl", () => {
     }
   );
 
-  it.fails("does not erase completion flags when only race control succeeds", async () => {
+  it("does not erase completion flags when only race control succeeds", async () => {
     await seedDetail(1, weekendDetail());
 
     await run();
@@ -249,6 +258,14 @@ describe("syncActiveSessionData", () => {
     await settle(syncActiveSessionData("f1", 2026, sprint));
 
     expect(storedDetail(1)?.sprintResults).toHaveLength(10);
+  });
+
+  it("keeps stored practice rows when both sources answer with an empty list", async () => {
+    await seedDetail(1, emptyDetail({ practice1Results: rows(10) as never }));
+
+    await settle(syncActiveSessionData("f1", 2026, practice));
+
+    expect(storedDetail(1)?.practice1Results).toHaveLength(10);
   });
 
   it("keeps stored practice rows when both sources fail", async () => {
@@ -300,7 +317,7 @@ describe("syncActiveSessionData race session", () => {
     expect(storedDetail(1)?.[kept]).toEqual([expect.objectContaining(kept === "tireStints" ? { driverNumber: 7 } : { message: "OLD" })]);
   });
 
-  it.fails("does not mark the race data complete when every detail source failed", async () => {
+  it("does not mark the race data complete when every detail source failed", async () => {
     m.openf1.fetchOpenF1Stints.mockRejectedValue(new Error("down"));
     m.openf1.fetchOpenF1RaceControl.mockRejectedValue(new Error("down"));
 
@@ -309,7 +326,7 @@ describe("syncActiveSessionData race session", () => {
     expect(storedDetail(1)?.raceDataComplete).not.toBe(true);
   });
 
-  it.fails("keeps stored pit stops when the final race fetch gets nothing", async () => {
+  it("keeps stored pit stops when the final race fetch gets nothing", async () => {
     await seedDetail(1, weekendDetail());
 
     await sync(raceDay(20));
@@ -332,7 +349,7 @@ describe("session-sync race control catch-up", () => {
     expect(await run("completed")).toHaveLength(1);
   });
 
-  it.fails("fetches race control for a finished race still stored as upcoming", async () => {
+  it("fetches race control for a finished race still stored as upcoming", async () => {
     expect(await run("upcoming")).toHaveLength(1);
   });
 });

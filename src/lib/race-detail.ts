@@ -1,6 +1,6 @@
 import { cache } from "react";
 import type { Driver, Race, RaceDetail, RaceResult, PracticeDriverResult, QualifyingDriverResult, TireStint } from "@/types/series";
-import { getCachedDrivers, getCachedRaceDetail, getCachedSchedule, getRaceDetailRaw, setCachedRaceDetail } from "@/lib/cache";
+import { getCachedDrivers, getCachedSchedule, getRaceDetailRaw, setCachedRaceDetail } from "@/lib/cache";
 import { mergeFetchedRaceDetail, reconcilePracticeDriverIds } from "@/lib/race-detail-merge";
 import {
   jolpicaFetchPitStops,
@@ -321,16 +321,15 @@ export async function syncRaceDetails(
       }
 
       // Veri eksik veya live yarış → tam re-fetch
-      const existing = await getCachedRaceDetail(slug, season, race.round, isCompleted);
       const fresh = await fetchF1RaceDetail(season, race.round, race, isCompleted);
 
-      const existingTr = existing?.raceControlTr ?? [];
+      const existingTr = rawDetail?.raceControlTr ?? [];
       const trIsEmpty = existingTr.length === 0 && fresh.raceControl.length > 0;
       const trIsBad =
         existingTr.length > 0 &&
         fresh.raceControl.length > 0 &&
         existingTr[0] === fresh.raceControl[0]?.message;
-      const hasNewEvents = fresh.raceControl.length > (existing?.raceControl.length ?? 0);
+      const hasNewEvents = fresh.raceControl.length > (rawDetail?.raceControl.length ?? 0);
 
       let raceControlTr = existingTr;
 
@@ -342,18 +341,10 @@ export async function syncRaceDetails(
         if (translated.length) raceControlTr = translated;
       }
 
-      // mergeFetchedRaceDetail guards OpenF1 arrays; a failed refetch must not
-      // wipe them. Completion flags below come from syncActiveSessionData.
+      // mergeFetchedRaceDetail keeps what a failed refetch would otherwise wipe.
       await setCachedRaceDetail(slug, season, race.round, {
         ...mergeFetchedRaceDetail(rawDetail, fresh),
         raceControlTr,
-        qualifyingComplete: fresh.qualifyingComplete ?? rawDetail?.qualifyingComplete,
-        sprintQualiComplete: rawDetail?.sprintQualiComplete,
-        sprintQualiResults: rawDetail?.sprintQualiResults,
-        practice1Complete: rawDetail?.practice1Complete,
-        practice2Complete: rawDetail?.practice2Complete,
-        practice3Complete: rawDetail?.practice3Complete,
-        raceDataComplete: rawDetail?.raceDataComplete ?? fresh.raceDataComplete,
       });
       synced++;
     } catch (err) {
@@ -425,9 +416,9 @@ export async function syncActiveSessionData(
         const fetched = succeeded.includes("openf1");
         const complete = isSessionComplete("practice", source, results);
         if (!fetched && !results.length) continue;
-        if (type === "practice1") { updated.practice1Results = results; if (fetched) updated.practice1Fetched = true; if (complete) updated.practice1Complete = true; }
-        if (type === "practice2") { updated.practice2Results = results; if (fetched) updated.practice2Fetched = true; if (complete) updated.practice2Complete = true; }
-        if (type === "practice3") { updated.practice3Results = results; if (fetched) updated.practice3Fetched = true; if (complete) updated.practice3Complete = true; }
+        if (type === "practice1") { if (results.length) updated.practice1Results = results; if (fetched) updated.practice1Fetched = true; if (complete) updated.practice1Complete = true; }
+        if (type === "practice2") { if (results.length) updated.practice2Results = results; if (fetched) updated.practice2Fetched = true; if (complete) updated.practice2Complete = true; }
+        if (type === "practice3") { if (results.length) updated.practice3Results = results; if (fetched) updated.practice3Fetched = true; if (complete) updated.practice3Complete = true; }
         changed = true;
         console.log(`[cron] session sync: ${slug} R${race.round} ${type} via ${source ?? "none"} (${results.length} drivers, complete: ${complete})`);
       }
@@ -504,8 +495,9 @@ export async function syncActiveSessionData(
 
           // Guard the weekend's practice/stint data against a failed fetch here.
           Object.assign(updated, mergeFetchedRaceDetail(updated, fresh), { raceControlTr });
-          updated.raceDataComplete = true;
-          console.log(`[cron] session sync: ${slug} R${race.round} race COMPLETE`);
+          const complete = fresh.raceControlFetched === true && fresh.stintsFetched === true;
+          if (complete) updated.raceDataComplete = true;
+          console.log(`[cron] session sync: ${slug} R${race.round} race ${complete ? "COMPLETE" : "details incomplete"}`);
         } else {
           const sessionKey = sessionKeyMap.get("race");
           if (sessionKey) {
@@ -581,9 +573,10 @@ export async function syncPendingRaceControl(
           fresh.raceControl.map((e) => e.message)
         );
         if (translated.length) fresh.raceControlTr = translated;
+        else if (raw?.raceControl.length === fresh.raceControl.length) fresh.raceControlTr = raw.raceControlTr;
       }
 
-      await setCachedRaceDetail(slug, season, race.round, { ...raw, ...fresh });
+      await setCachedRaceDetail(slug, season, race.round, mergeFetchedRaceDetail(raw, fresh));
     } catch (err) {
       logError({
         source: "race-detail/syncPendingRaceControl",

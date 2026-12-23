@@ -20,7 +20,6 @@ vi.mock("@/lib/cache", () => ({
   setCachedRaceDetail: m.setCachedRaceDetail,
   getCachedDrivers: m.getCachedDrivers,
   getCachedSchedule: m.getCachedSchedule,
-  getCachedRaceDetail: vi.fn(),
 }));
 vi.mock("@/lib/adapters/f1/jolpica", () => ({
   jolpicaFetchQualifyingResults: m.jolpicaFetchQualifyingResults,

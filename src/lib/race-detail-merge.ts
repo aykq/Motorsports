@@ -30,6 +30,15 @@ const GUARDED_FIELDS: ReadonlyArray<
   ["raceControl", "raceControlFetched"],
 ];
 
+// These have no fetched flag, so an empty list may be a failed request.
+const UNFLAGGED_FIELDS: ReadonlyArray<keyof RaceDetail> = [
+  "pitStops",
+  "driverStandingsAfter",
+  "teamStandingsAfter",
+  "qualifyingResults",
+  "sprintResults",
+];
+
 function len(v: unknown): number {
   return Array.isArray(v) ? v.length : 0;
 }
@@ -40,6 +49,13 @@ export function mergeFetchedRaceDetail(
 ): RaceDetail {
   const merged: RaceDetail = { ...fresh };
   if (!stored) return merged;
+
+  for (const key of Object.keys(stored) as (keyof RaceDetail)[]) {
+    if (merged[key] === undefined) (merged[key] as unknown) = stored[key];
+  }
+  for (const field of UNFLAGGED_FIELDS) {
+    if (len(fresh[field]) === 0 && len(stored[field]) > 0) (merged[field] as unknown) = stored[field];
+  }
 
   for (const [field, flag] of GUARDED_FIELDS) {
     if (fresh[flag] === true) {
