@@ -48,9 +48,10 @@ vi.mock("@/lib/gemini", () => ({ translateRaceControlMessages: vi.fn(async () =>
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 
 import { resetDb } from "@/test/fake-db";
-import { HOUR, NOW, at, emptyDetail, makeRace, seedDetail, storedDetail } from "@/test/fixtures";
+import { HOUR, NOW, at, emptyDetail, makeRace, seedDetail, storedDetail, seedRace } from "@/test/fixtures";
 import { syncActiveSessionData, syncPendingRaceControl, syncRaceDetails } from "./race-detail";
 import { f1Adapter } from "./adapters/f1";
+import { POST as sessionSync } from "@/app/api/cron/session-sync/route";
 import type { Race, RaceDetail, RaceResult } from "@/types/series";
 
 const DAY = 24 * HOUR;
@@ -210,6 +211,8 @@ describe("syncPendingRaceControl", () => {
     "does not erase stored %s when only race control succeeds",
     async (field) => {
       await seedDetail(1, weekendDetail());
+      m.openf1.fetchOpenF1Stints.mockRejectedValue(new Error("down"));
+      m.openf1.fetchOpenF1PracticeResults.mockRejectedValue(new Error("down"));
 
       await run();
 
@@ -248,12 +251,89 @@ describe("syncActiveSessionData", () => {
     expect(storedDetail(1)?.sprintResults).toHaveLength(10);
   });
 
-  it.fails("does not erase stored practice rows when both sources return nothing", async () => {
+  it("keeps stored practice rows when both sources fail", async () => {
     await seedDetail(1, emptyDetail({ practice1Results: rows(10) as never }));
+    m.openf1.fetchOpenF1PracticeResults.mockRejectedValue(new m.openf1.OpenF1NoDataError("no data"));
 
     await settle(syncActiveSessionData("f1", 2026, practice));
 
     expect(storedDetail(1)?.practice1Results).toHaveLength(10);
+  });
+});
+
+describe("syncActiveSessionData race session", () => {
+  const raceDay = (finishers: number) =>
+    completedRace({ date: at(-HOUR), sessions: [{ type: "race", date: at(-HOUR) }], results: rows(finishers) });
+
+  const sync = (race: Race) => settle(syncActiveSessionData("f1", 2026, race));
+
+  it.each([
+    [18, true],
+    [17, undefined],
+  ])("with %i classified drivers the race data is complete: %s", async (finishers, complete) => {
+    await sync(raceDay(finishers));
+
+    expect(storedDetail(1)?.raceDataComplete).toBe(complete);
+  });
+
+  it("stores live stints and race control", async () => {
+    m.openf1.fetchOpenF1Stints.mockResolvedValue([{ driverNumber: 1 }]);
+    m.openf1.fetchOpenF1RaceControl.mockResolvedValue([{ message: "SAFETY CAR" }]);
+
+    await sync(raceDay(0));
+
+    expect(storedDetail(1)).toMatchObject({ tireStints: [{ driverNumber: 1 }], raceControl: [{ message: "SAFETY CAR" }] });
+  });
+
+  it.each([
+    ["fetchOpenF1Stints", "raceControl", "tireStints"],
+    ["fetchOpenF1RaceControl", "tireStints", "raceControl"],
+  ] as const)("keeps the other live result when %s fails", async (broken, updated, kept) => {
+    await seedDetail(1, emptyDetail({ tireStints: [{ driverNumber: 7 } as never], raceControl: [{ message: "OLD" } as never] }));
+    m.openf1.fetchOpenF1Stints.mockResolvedValue([{ driverNumber: 1 }]);
+    m.openf1.fetchOpenF1RaceControl.mockResolvedValue([{ message: "NEW" }]);
+    m.openf1[broken].mockRejectedValue(new Error("down"));
+
+    await sync(raceDay(0));
+
+    expect(storedDetail(1)?.[updated]).toEqual([expect.not.objectContaining({ message: "OLD", driverNumber: 7 })]);
+    expect(storedDetail(1)?.[kept]).toEqual([expect.objectContaining(kept === "tireStints" ? { driverNumber: 7 } : { message: "OLD" })]);
+  });
+
+  it.fails("does not mark the race data complete when every detail source failed", async () => {
+    m.openf1.fetchOpenF1Stints.mockRejectedValue(new Error("down"));
+    m.openf1.fetchOpenF1RaceControl.mockRejectedValue(new Error("down"));
+
+    await sync(raceDay(20));
+
+    expect(storedDetail(1)?.raceDataComplete).not.toBe(true);
+  });
+
+  it.fails("keeps stored pit stops when the final race fetch gets nothing", async () => {
+    await seedDetail(1, weekendDetail());
+
+    await sync(raceDay(20));
+
+    expect(storedDetail(1)?.pitStops).not.toHaveLength(0);
+  });
+});
+
+describe("session-sync race control catch-up", () => {
+  const run = async (status: Race["status"]) => {
+    vi.stubEnv("CRON_SECRET", "s");
+    await seedRace("f1", completedRace({ date: at(-5 * HOUR), status, sessions: [{ type: "race", date: at(-5 * HOUR) }] }));
+    m.openf1.fetchOpenF1RaceControl.mockResolvedValue([{ message: "CHEQUERED" }]);
+    await settle(sessionSync(new Request("http://localhost", { method: "POST", headers: { "x-cron-secret": "s" } })));
+    vi.unstubAllEnvs();
+    return storedDetail(1)?.raceControl ?? [];
+  };
+
+  it("fetches race control for a race stored as completed", async () => {
+    expect(await run("completed")).toHaveLength(1);
+  });
+
+  it.fails("fetches race control for a finished race still stored as upcoming", async () => {
+    expect(await run("upcoming")).toHaveLength(1);
   });
 });
 

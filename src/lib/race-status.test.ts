@@ -218,6 +218,17 @@ describe("MotoGP schedule mapping", () => {
     ]);
   });
 
+  it("prefers Q2 even when Q1 is listed after it", async () => {
+    motogp("CURRENT", [
+      { id: "2", type: "Q", number: 2, date: "2026-05-09T11:15:00+02:00" },
+      { id: "3", type: "Q", number: 1, date: "2026-05-09T10:50:00+02:00" },
+    ]);
+
+    const [race] = await motogpAdapter.fetchSchedule(2026);
+
+    expect(race.sessions.find((s) => s.type === "qualifying")?.date).toBe("2026-05-09T11:15:00+02:00");
+  });
+
   it("falls back to the event dates when session times are unavailable", async () => {
     motogp("NOT-STARTED", "down");
 

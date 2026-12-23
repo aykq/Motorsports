@@ -7,6 +7,8 @@ const m = vi.hoisted(() => ({
   logError: vi.fn(),
   syncActive: vi.fn(),
   syncSchedule: vi.fn(),
+  syncCircuit: vi.fn(),
+  syncDetails: vi.fn(),
 }));
 
 vi.mock("@/db", () => import("@/test/fake-db"));
@@ -16,12 +18,14 @@ vi.mock("@/lib/error-log", () => ({ logError: m.logError }));
 vi.mock("@/lib/race-detail", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/race-detail")>();
   m.syncActive.mockImplementation(actual.syncActiveSessionData);
-  return { ...actual, syncActiveSessionData: m.syncActive };
+  m.syncDetails.mockImplementation(actual.syncRaceDetails);
+  return { ...actual, syncActiveSessionData: m.syncActive, syncRaceDetails: m.syncDetails };
 });
 vi.mock("@/lib/sync", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/sync")>();
   m.syncSchedule.mockImplementation(actual.syncScheduleOnly);
-  return { ...actual, syncScheduleOnly: m.syncSchedule };
+  m.syncCircuit.mockImplementation(actual.syncCircuitData);
+  return { ...actual, syncScheduleOnly: m.syncSchedule, syncCircuitData: m.syncCircuit };
 });
 
 import { failTable, resetDb, tableRows, db } from "@/test/fake-db";
@@ -193,11 +197,57 @@ describe("/api/cron/race-details", () => {
     expect((await raceDetails(post(SECRET))).status).toBe(500);
   });
 
+  it.fails("does not answer with a success status when every race failed", async () => {
+    await seedRace("f1", makeRace({ date: at(-24 * HOUR) }));
+    m.syncDetails.mockResolvedValueOnce({ synced: 0, errors: ["round 1: boom"] });
+
+    const response = await raceDetails(post(SECRET));
+
+    expect(response.ok).toBe(false);
+  });
+
   it("has nothing to do before the first race", async () => {
     await seedRace("f1", makeRace());
 
     expect(await (await raceDetails(post(SECRET))).json()).toEqual({ ok: true, synced: 0 });
     expect(m.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("/api/cron/circuit-data", () => {
+  const DAY = 24 * HOUR;
+  const logs = () => tableRows(errorLog).map((r) => r.source);
+
+  beforeEach(async () => {
+    await db.insert(errorLog).values({ source: "old", severity: "warning", message: "m", createdAt: new Date(NOW - 30 * DAY - 1) });
+    await db.insert(errorLog).values({ source: "recent", severity: "warning", message: "m", createdAt: new Date(NOW - 29 * DAY) });
+  });
+
+  it("returns the sync summary and drops error logs older than 30 days", async () => {
+    m.syncCircuit.mockResolvedValueOnce({ synced: 2, skipped: 1, errors: [] });
+
+    const response = await circuitData(post(SECRET));
+
+    expect(await response.json()).toEqual({ ok: true, synced: 2, skipped: 1, errors: [] });
+    expect(logs()).toEqual(["recent"]);
+  });
+
+  it("answers 500 and still cleans up when the sync throws", async () => {
+    m.syncCircuit.mockRejectedValueOnce(new Error("boom"));
+
+    const response = await circuitData(post(SECRET));
+
+    expect(response.status).toBe(500);
+    expect(logs()).toEqual(["recent"]);
+    expect(m.logError).toHaveBeenCalledWith(expect.objectContaining({ source: "cron/circuit-data", severity: "error" }));
+  });
+
+  it.fails("does not answer with a success status when every circuit failed", async () => {
+    m.syncCircuit.mockResolvedValueOnce({ synced: 0, skipped: 0, errors: ["monza: blocked"] });
+
+    const response = await circuitData(post(SECRET));
+
+    expect(response.ok).toBe(false);
   });
 });
 
