@@ -112,6 +112,13 @@ describe("syncSeries with partly failing sources", () => {
     expect(byType).toEqual({ [broken]: [standing], [healthy]: newer });
   });
 
+  it("passes race detail failures on to the caller", async () => {
+    fakeAdapter();
+    m.syncRaceDetails.mockResolvedValueOnce({ synced: 0, errors: ["round 1: boom"] });
+
+    expect((await syncSeries("motogp", 2026)).errors).toEqual(["round 1: boom"]);
+  });
+
   it("saves the schedule even when everything else is down", async () => {
     fakeAdapter({ fetchSchedule: async () => [makeRace({ round: 3 })], fetchStandings: down, fetchDrivers: down });
 

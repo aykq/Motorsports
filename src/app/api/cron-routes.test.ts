@@ -213,6 +213,15 @@ describe("/api/cron/session-sync", () => {
     expect(m.syncActive).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves hidden non-F1 series alone", async () => {
+    await seedRace("motogp", activeRace());
+
+    const body = await (await sessionSync(post(SECRET))).json();
+
+    expect(body).toMatchObject({ active: 0 });
+    expect(m.syncActive).not.toHaveBeenCalled();
+  });
+
   it("carries on with the other races after one fails and reports the failure", async () => {
     await seedRace("f1", activeRace());
     await seedRace("f1", { ...activeRace(), round: 2 });

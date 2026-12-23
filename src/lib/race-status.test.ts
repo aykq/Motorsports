@@ -199,8 +199,8 @@ describe("MotoGP schedule mapping", () => {
   it("takes Q2 and the practice session, and sorts by instant", async () => {
     motogp("CURRENT", [
       { id: "1", type: "RAC", date: "2026-05-10T14:00:00+02:00" },
-      { id: "2", type: "Q", number: 2, date: "2026-05-09T11:15:00+02:00" },
       { id: "3", type: "Q", number: 1, date: "2026-05-09T10:50:00+02:00" },
+      { id: "2", type: "Q", number: 2, date: "2026-05-09T11:15:00+02:00" },
       { id: "4", type: "FP", number: 1, date: "2026-05-08T10:45:00+02:00" },
       { id: "5", type: "PR", number: null, date: "2026-05-08T15:00:00+02:00" },
       { id: "6", type: "SPR", date: "2026-05-09T15:00:00+02:00" },

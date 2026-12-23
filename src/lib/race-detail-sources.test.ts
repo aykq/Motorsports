@@ -239,6 +239,15 @@ describe("syncActiveSessionData", () => {
     expect(storedDetail(1)?.qualifyingResults).toHaveLength(20);
   });
 
+  it("keeps stored sprint rows when no sprint source has data", async () => {
+    await seedDetail(1, emptyDetail({ sprintResults: rows(10) }));
+    const sprint = completedRace({ status: "upcoming", date: at(2 * DAY), sessions: [{ type: "sprint", date: at(-HOUR) }] });
+
+    await settle(syncActiveSessionData("f1", 2026, sprint));
+
+    expect(storedDetail(1)?.sprintResults).toHaveLength(10);
+  });
+
   it.fails("does not erase stored practice rows when both sources return nothing", async () => {
     await seedDetail(1, emptyDetail({ practice1Results: rows(10) as never }));
 

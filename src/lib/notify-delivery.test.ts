@@ -130,6 +130,23 @@ describe("results notifications", () => {
     expect(await results()).toEqual(["[f1 R1 qualifying] results"]);
   });
 
+  it("sends results once when two cron runs overlap", async () => {
+    await seedRace("motogp", raceWith("race", -4 * HOUR));
+
+    await Promise.all([notifySessions(), notifySessions()]);
+
+    expect(m.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces the results of each session in a weekend", async () => {
+    await seedRace("motogp", raceWith("race", -4 * HOUR, { sessions: [{ type: "qualifying", date: at(-5 * HOUR) }, { type: "race", date: at(-4 * HOUR) }] }));
+
+    await notifySessions();
+
+    expect(await results()).toEqual([]);
+    expect(m.send).toHaveBeenCalledTimes(2);
+  });
+
   it("never announces results before the session starts, even if the scraper says finished", async () => {
     m.isMScomF1RaceFinished.mockResolvedValue(true);
     await seedRace("f1", raceWith("race", 30 * MINUTE));
