@@ -6,6 +6,7 @@ import { eq, and, inArray, sql } from "drizzle-orm";
 import type { Race, RaceWithYear, Standing, Driver, StandingType, RaceDetail, ScrapedCircuitData } from "@/types/series";
 import { getF1DriverImage } from "@/lib/adapters/f1/driver-images";
 import { keepFullerResults } from "@/lib/adapters/f1/results-completeness";
+import { raceDurationHours } from "@/lib/race-duration";
 
 function resolveDriverImage(slug: string, driver: Driver): string | undefined {
   if (slug === "f1") return getF1DriverImage(driver.id) ?? driver.image;
@@ -13,9 +14,6 @@ function resolveDriverImage(slug: string, driver: Driver): string | undefined {
 }
 
 const TTL_MS = 30 * 60 * 1000;
-const RACE_DETAIL_COMPLETED_TTL_MS = 24 * 60 * 60 * 1000;
-const RACE_DETAIL_OLD_COMPLETED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const RACE_DETAIL_UPCOMING_TTL_MS = 2 * 60 * 60 * 1000;
 const DEFAULT_LIVE_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 // Sprint seansı live pencereleri (seri bazlı) — süre + buffer
@@ -32,19 +30,19 @@ export function isFresh(fetchedAt: Date): boolean {
   return Date.now() - fetchedAt.getTime() < TTL_MS;
 }
 
-// "24 Hours of Le Mans" → 26h, "8 Hours of Bahrain" → 10h,
+// "24 Hours of Le Mans" → 26h, "8 Hours of Bahrain" → 10h, "Qatar 1812 km" → 12h,
 // "Endurance Cup" → 5h, diğerleri → 3h
 function raceLiveWindowMs(raceName: string): number {
-  const hoursMatch = raceName.match(/(\d+)\s*hour/i);
-  if (hoursMatch) {
-    const hours = parseInt(hoursMatch[1], 10);
-    return (hours + 2) * 60 * 60 * 1000;
-  }
+  const hours = raceDurationHours(raceName);
+  if (hours !== null) return (hours + 2) * 60 * 60 * 1000;
   if (/endurance/i.test(raceName) || /le mans/i.test(raceName)) {
     return 5 * 60 * 60 * 1000;
   }
   return DEFAULT_LIVE_WINDOW_MS;
 }
+
+// Only series whose stored "completed" comes from the source; F1/GT adapters derive it from the clock.
+const SOURCE_STATUS_SERIES = new Set(["motogp", "moto2", "moto3", "wec"]);
 
 export function recomputeRaceStatus(race: Race, seriesSlug?: string): Race {
   if (race.status === "cancelled") return race;
@@ -72,6 +70,7 @@ export function recomputeRaceStatus(race: Race, seriesSlug?: string): Race {
   const liveWindowMs = raceLiveWindowMs(race.name);
   let status: Race["status"];
   if (raceDate > now) status = "upcoming";
+  else if (race.status === "completed" && seriesSlug && SOURCE_STATUS_SERIES.has(seriesSlug)) status = "completed";
   else if (raceDate > now - liveWindowMs) status = "live";
   else status = "completed";
   return { ...race, status };
@@ -109,6 +108,12 @@ export async function getCachedScheduleMultiYear(slug: string): Promise<RaceWith
   return results.flatMap((r, i) => r.races.map((race) => ({ ...race, raceYear: years[i] })));
 }
 
+function keepKnownSessionTimes(incoming: Race, existing: Race | undefined): Race {
+  if (!incoming.sessionTimesEstimated || !existing || existing.sessionTimesEstimated) return incoming;
+  if (existing.date.slice(0, 10) !== incoming.date.slice(0, 10)) return incoming;
+  return { ...incoming, date: existing.date, sessions: existing.sessions, sessionTimesEstimated: undefined };
+}
+
 export async function setCachedSchedule(
   slug: string,
   season: number,
@@ -126,7 +131,10 @@ export async function setCachedSchedule(
     ),
   });
   const existingByRound = new Map(existingRows.map((row) => [row.round, row.data as Race]));
-  const guarded = races.map((r) => keepFullerResults(r, existingByRound.get(r.round)));
+  const guarded = races.map((r) => {
+    const existing = existingByRound.get(r.round);
+    return keepKnownSessionTimes(keepFullerResults(r, existing), existing);
+  });
 
   await db
     .insert(cachedRaces)
@@ -175,13 +183,14 @@ export const getCachedStandings = unstable_cache(
   { revalidate: 300, tags: ["standings"] }
 );
 
+/** Returns false when an empty list arrived for stored standings, which are then kept. */
 export async function setCachedStandings(
   slug: string,
   season: number,
   type: StandingType,
   standings: Standing[]
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const [row] = await db
     .insert(cachedStandings)
     .values({
       seriesSlug: slug,
@@ -192,10 +201,12 @@ export async function setCachedStandings(
     .onConflictDoUpdate({
       target: [cachedStandings.seriesSlug, cachedStandings.season, cachedStandings.type],
       set: {
-        data: sql`excluded.data`,
+        ...(standings.length ? { data: sql`excluded.data` } : {}),
         fetchedAt: sql`now()`,
       },
-    });
+    })
+    .returning({ data: cachedStandings.data });
+  return standings.length > 0 || !(row?.data as Standing[] | undefined)?.length;
 }
 
 // ─── Drivers ──────────────────────────────────────────────────────────────────
@@ -291,44 +302,6 @@ export async function getCachedRaceByRound(
 }
 
 // ─── Race Detail ──────────────────────────────────────────────────────────────
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-const RACE_DETAIL_ACTIVE_WEEKEND_TTL_MS = 15 * 60 * 1000;
-
-export async function getCachedRaceDetail(
-  slug: string,
-  season: number,
-  round: number,
-  isCompleted: boolean,
-  raceDate?: string,
-  activeWeekend?: boolean,
-): Promise<RaceDetail | null> {
-  try {
-    const row = await db.query.cachedRaceDetails.findFirst({
-      where: and(
-        eq(cachedRaceDetails.seriesSlug, slug),
-        eq(cachedRaceDetails.season, season),
-        eq(cachedRaceDetails.round, round)
-      ),
-    });
-    if (!row) return null;
-    const isOldRace = isCompleted && raceDate
-      ? Date.now() - new Date(raceDate).getTime() > SEVEN_DAYS_MS
-      : false;
-    const ttl = isOldRace
-      ? RACE_DETAIL_OLD_COMPLETED_TTL_MS
-      : isCompleted
-        ? RACE_DETAIL_COMPLETED_TTL_MS
-        : activeWeekend
-          ? RACE_DETAIL_ACTIVE_WEEKEND_TTL_MS
-          : RACE_DETAIL_UPCOMING_TTL_MS;
-    if (Date.now() - row.fetchedAt.getTime() > ttl) return null;
-    return row.data as RaceDetail;
-  } catch {
-    return null;
-  }
-}
 
 export async function getRaceDetailRaw(
   slug: string,

@@ -10,14 +10,17 @@ export function raceResultsLookIncomplete(race: Race, haveCount: number): boolea
   return haveCount < MIN_PLAUSIBLE_RESULTS;
 }
 
-// A partial fetch must never overwrite a completed race's stored results with
-// fewer. Returns `incoming` unchanged unless the stored row already had more
-// results for a race that is done.
+// A partial fetch must never overwrite a race's stored results with fewer, and a
+// race that has stored results took place, so it is never cancelled.
 export function keepFullerResults(incoming: Race, existing: Race | undefined): Race {
   if (!existing) return incoming;
-  if (existing.status !== "completed" && existing.status !== "live") return incoming;
   const existingCount = existing.results?.length ?? 0;
   const incomingCount = incoming.results?.length ?? 0;
-  if (existingCount <= incomingCount) return incoming;
-  return { ...incoming, results: existing.results };
+  const raced = incoming.status === "cancelled" && existingCount > 0;
+  if (existingCount <= incomingCount && !raced) return incoming;
+  return {
+    ...incoming,
+    ...(raced ? { status: "completed" as const } : {}),
+    results: existingCount > incomingCount ? existing.results : incoming.results,
+  };
 }

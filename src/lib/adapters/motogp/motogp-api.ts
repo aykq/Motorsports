@@ -271,6 +271,7 @@ export function createMotoGPFetchers(
           date: raceDate,
           sessions,
           status: mapEventStatus(ev.status),
+          ...(times.race ? {} : { sessionTimesEstimated: true }),
           ...(coords ? { circuitLat: coords[0], circuitLng: coords[1] } : {}),
         };
       });

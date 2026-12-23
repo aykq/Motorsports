@@ -261,6 +261,11 @@ export async function jolpicaFetchSchedule(season: number): Promise<Race[]> {
     jolpicaFetchResultRounds(season),
   ]);
 
+  // An empty result list can mean the opening round was cancelled, but not several rounds at once.
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const overdue = scheduleData.MRData.RaceTable.Races.filter((r) => new Date(buildSessionDate(r)).getTime() <= dayAgo);
+  const resultRounds = roundsWithResults?.size === 0 && overdue.length > 1 ? null : roundsWithResults;
+
   const apiRaces: Race[] = scheduleData.MRData.RaceTable.Races.map((r) => {
     const raceDate = buildSessionDate({ date: r.date, time: r.time });
     const sessions: Race["sessions"] = [];
@@ -283,7 +288,7 @@ export async function jolpicaFetchSchedule(season: number): Promise<Race[]> {
       country: r.Circuit.Location.country,
       date: raceDate,
       sessions,
-      status: detectStatus(raceDate, roundsWithResults === null ? null : roundsWithResults.has(round)),
+      status: detectStatus(raceDate, resultRounds === null ? null : resultRounds.has(round)),
       circuitLat: parseFloat(r.Circuit.Location.lat),
       circuitLng: parseFloat(r.Circuit.Location.long),
     };

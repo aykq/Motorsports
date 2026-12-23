@@ -92,13 +92,26 @@ describe("recomputeRaceStatus", () => {
     expect(recomputeRaceStatus(makeRace({ date: at(-HOUR), results: [{ position: 1 } as RaceResult] })).status).toBe("completed");
   });
 
-  it.fails("trusts the source when it reports a race finished early", () => {
+  it("trusts the source when it reports a race finished early", () => {
     const race = makeRace({ date: at(-HOUR), status: "completed" });
 
     expect(recomputeRaceStatus(race, "motogp").status).toBe("completed");
   });
 
-  it.fails("keeps Qatar 1812 km live after three hours", () => {
+  it("does not trust a clock-derived or premature completed status", () => {
+    expect(recomputeRaceStatus(makeRace({ date: at(-HOUR), status: "completed" }), "f1").status).toBe("live");
+    expect(recomputeRaceStatus(makeRace({ date: at(HOUR), status: "completed" }), "motogp").status).toBe("upcoming");
+  });
+
+  it.each([
+    ["Qatar 1812 km", 12],
+    ["1000 km of Example", 8],
+  ])("derives the length of %s from its distance", (name, hours) => {
+    expect(status(hours * HOUR - 1, name)).toBe("live");
+    expect(status(hours * HOUR, name)).toBe("completed");
+  });
+
+  it("keeps Qatar 1812 km live after three hours", () => {
     expect(status(4 * HOUR, "Qatar 1812 km")).toBe("live");
   });
 });
@@ -163,6 +176,15 @@ describe("F1 status from Jolpica", () => {
       { type: "practice1", date: "2025-02-28T23:30:00+00:00" },
       { type: "race", date: "2025-03-02T00:00:00+00:00" },
     ]);
+  });
+
+  it("does not cancel several finished races because the result list is empty", async () => {
+    const race = (round: string, date: string) => ({ season: "2025", round, raceName: "R", Circuit: circuit, date, time: "12:00:00Z" });
+    m.fetch.mockImplementation(async (url: string) =>
+      Response.json({ MRData: { total: "0", RaceTable: { Races: url.includes("results.json") ? [] : [race("1", "2025-03-02"), race("2", "2025-03-09")] } } })
+    );
+
+    expect((await jolpicaFetchSchedule(2025)).map((r) => r.status)).toEqual(["completed", "completed"]);
   });
 
   it("lists the manually cancelled 2026 races apart from the API rounds", async () => {
@@ -240,6 +262,12 @@ describe("MotoGP schedule mapping", () => {
 });
 
 describe("WEC schedule", () => {
+  it("does not report Qatar 1812 km as completed while it is running", async () => {
+    vi.setSystemTime(Date.parse("2026-10-24T22:00:00Z"));
+
+    expect((await wecAdapter.fetchSchedule(2026))[6].status).toBe("live");
+  });
+
   const event = (extra: Record<string, unknown>) =>
     m.fetch.mockResolvedValue(Response.json({ events: [{ idEvent: "1", strEvent: "6 Hours of X", intRound: "1", ...extra }] }));
 

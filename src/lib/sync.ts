@@ -69,6 +69,7 @@ export interface SyncResult {
   driversCount: number;
   raceDetailsSynced: number;
   errors: string[];
+  failed: boolean; // there were errors and no source delivered any data
 }
 
 /**
@@ -89,9 +90,11 @@ async function mergeRemovedAsCancelled(
   slug: string,
   season: number,
   incomingRaces: Race[]
-): Promise<Race[]> {
+): Promise<{ races: Race[]; sourceEmpty: boolean }> {
   const { races: existing } = await getCachedSchedule(slug, season);
-  if (!existing.length) return incomingRaces;
+  if (!existing.length || !incomingRaces.length) {
+    return { races: incomingRaces, sourceEmpty: existing.length > 0 };
+  }
 
   const incomingRoundSet = new Set(incomingRaces.map((r) => r.round));
 
@@ -101,20 +104,21 @@ async function mergeRemovedAsCancelled(
       r.status !== "cancelled"           // zaten iptal değil
   );
 
-  if (!removedRaces.length) return incomingRaces;
-
-  return [
-    ...incomingRaces,
-    ...removedRaces.map((r) => ({ ...r, status: "cancelled" as const })),
-  ];
+  return {
+    races: [...incomingRaces, ...removedRaces.map((r) => ({ ...r, status: "cancelled" as const }))],
+    sourceEmpty: false,
+  };
 }
 
-export async function syncScheduleOnly(slug: string, season: number): Promise<void> {
+const EMPTY_SOURCE = "source returned no data, kept the stored data";
+
+/** Resolves to a message when the source had nothing and the stored calendar was kept. */
+export async function syncScheduleOnly(slug: string, season: number): Promise<string | undefined> {
   const adapter = getAdapter(slug);
   if (!adapter) return;
-  const races = await adapter.fetchSchedule(season);
-  const racesWithCancelled = await mergeRemovedAsCancelled(slug, season, races);
-  await setCachedSchedule(slug, season, racesWithCancelled);
+  const { races, sourceEmpty } = await mergeRemovedAsCancelled(slug, season, await adapter.fetchSchedule(season));
+  await setCachedSchedule(slug, season, races);
+  return sourceEmpty ? EMPTY_SOURCE : undefined;
 }
 
 // ── Admin panelindeki kategori-bazlı sync butonları için: her biri tek bir veri
@@ -153,6 +157,7 @@ export async function syncSeries(slug: string, season: number): Promise<SyncResu
   let racesCount = 0;
   let driversCount = 0;
   let raceDetailsSynced = 0;
+  let delivered = 0;
 
   const [scheduleResult, driverResult, teamResult, driversResult] =
     await Promise.allSettled([
@@ -164,11 +169,13 @@ export async function syncSeries(slug: string, season: number): Promise<SyncResu
 
   if (scheduleResult.status === "fulfilled") {
     // API'den kalkan round'ları iptal olarak koru
-    const racesWithCancelled = await mergeRemovedAsCancelled(
+    const { races: racesWithCancelled, sourceEmpty } = await mergeRemovedAsCancelled(
       slug,
       season,
       scheduleResult.value
     );
+    if (sourceEmpty) errors.push(`schedule: ${EMPTY_SOURCE}`);
+    if (scheduleResult.value.length) delivered++;
     await setCachedSchedule(slug, season, racesWithCancelled);
     racesCount = racesWithCancelled.length;
 
@@ -180,13 +187,17 @@ export async function syncSeries(slug: string, season: number): Promise<SyncResu
   }
 
   if (driverResult.status === "fulfilled") {
-    await setCachedStandings(slug, season, "driver", driverResult.value);
+    const stored = await setCachedStandings(slug, season, "driver", driverResult.value);
+    if (!stored) errors.push(`driver standings: ${EMPTY_SOURCE}`);
+    if (driverResult.value.length) delivered++;
   } else {
     errors.push(`driver standings: ${driverResult.reason}`);
   }
 
   if (teamResult.status === "fulfilled") {
-    await setCachedStandings(slug, season, "team", teamResult.value);
+    const stored = await setCachedStandings(slug, season, "team", teamResult.value);
+    if (!stored) errors.push(`team standings: ${EMPTY_SOURCE}`);
+    if (teamResult.value.length) delivered++;
   } else {
     errors.push(`team standings: ${teamResult.reason}`);
   }
@@ -195,11 +206,12 @@ export async function syncSeries(slug: string, season: number): Promise<SyncResu
     const drivers = await downloadDriverImages(driversResult.value, slug);
     await setCachedDrivers(slug, drivers);
     driversCount = drivers.length;
+    if (drivers.length) delivered++;
   } else {
     errors.push(`drivers: ${driversResult.reason}`);
   }
 
-  return { slug, season, racesCount, driversCount, raceDetailsSynced, errors };
+  return { slug, season, racesCount, driversCount, raceDetailsSynced, errors, failed: errors.length > 0 && delivered === 0 };
 }
 
 const CIRCUIT_SCRAPE_DELAY_MS = 500;
@@ -248,12 +260,14 @@ export async function syncCircuitData(season: number): Promise<CircuitSyncResult
           ? await scrapeWikipediaCircuitSpecs(WIKIPEDIA_CIRCUIT_TITLES[circuitId])
           : null;
 
+      let fetched = specsData !== null || wikiSpecs !== null;
       let history = existing?.history ?? null;
       const needsHistoryCheck = hasLiveSpecsSource || existing?.history == null;
       if (needsHistoryCheck) {
         try {
           const historyScrape = await scrapeCircuitHistory(circuitId);
           if (historyScrape) {
+            fetched = true;
             if (historyScrape.sourceHash !== history?.sourceHash) {
               const summary = await summarizeCircuitHistory(historyScrape.circuitName, historyScrape.rawText);
               if (summary) {
@@ -301,7 +315,7 @@ export async function syncCircuitData(season: number): Promise<CircuitSyncResult
         merged.corners != null ||
         merged.history != null;
 
-      if (hasAnyData) {
+      if (fetched && hasAnyData) {
         await setCachedCircuitData("f1", circuitId, merged);
         synced++;
       } else {
@@ -312,6 +326,8 @@ export async function syncCircuitData(season: number): Promise<CircuitSyncResult
     }
     await sleep(CIRCUIT_SCRAPE_DELAY_MS);
   }
+
+  if (synced === 0 && !errors.length) errors.push("no circuit source returned any data");
 
   return { synced, skipped, errors };
 }

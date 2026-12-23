@@ -179,19 +179,19 @@ describe("syncSeries with partly failing sources", () => {
 });
 
 describe("upstream returning nothing", () => {
-  it.fails("does not cancel the MotoGP calendar when the MotoGP API is down", async () => {
+  it("does not cancel the MotoGP calendar when the MotoGP API is down", async () => {
     await syncScheduleOnly("motogp", 2026);
 
     expect(storedRace("motogp", 2)?.status).not.toBe("cancelled");
   });
 
-  it.fails("does not erase MotoGP standings when the MotoGP API is down", async () => {
+  it("does not erase MotoGP standings when the MotoGP API is down", async () => {
     await syncSeries("motogp", 2026);
 
     expect(standingsData()[0]).toEqual([standing]);
   });
 
-  it.fails("does not erase standings when a source returns an empty list", async () => {
+  it("does not erase standings when a source returns an empty list", async () => {
     fakeAdapter({ fetchStandings: async () => [] });
 
     await syncSeries("motogp", 2026);
@@ -199,7 +199,7 @@ describe("upstream returning nothing", () => {
     expect(standingsData()[0]).toEqual([standing]);
   });
 
-  it.fails("does not cancel a finished F1 race when Jolpica returns an empty result list", async () => {
+  it("does not cancel a finished F1 race when Jolpica returns an empty result list", async () => {
     await seedRace("f1", finished(1));
     m.fetch.mockImplementation(async (url: string) => {
       if (url.includes("/2026.json")) {
@@ -220,6 +220,92 @@ describe("upstream returning nothing", () => {
   });
 });
 
+describe("telling an outage from a season without data", () => {
+  it("reports a dead MotoGP API as a failed sync", async () => {
+    const result = await syncSeries("motogp", 2026);
+
+    expect(result.failed).toBe(true);
+    expect(result.errors.map((e) => e.split(":")[0])).toEqual(["schedule", "driver standings"]);
+    expect(await syncScheduleOnly("motogp", 2026)).toBeTypeOf("string");
+  });
+
+  it("is a partial failure when one source still delivers", async () => {
+    fakeAdapter({ fetchSchedule: async () => [], fetchStandings: down });
+
+    const result = await syncSeries("motogp", 2026);
+
+    expect(result.errors).toHaveLength(3);
+    expect(result.failed).toBe(false);
+  });
+
+  it("accepts a new season that is still empty and fills it later", async () => {
+    fakeAdapter({ fetchSchedule: async () => [], fetchStandings: async () => [], fetchDrivers: async () => [] });
+    expect(await syncSeries("motogp", 2027)).toMatchObject({ errors: [], failed: false });
+    const rows = () => tableRows(cachedStandings).filter((r) => r.season === 2027);
+    expect(rows().map((r) => r.data)).toEqual([[], []]);
+
+    fakeAdapter();
+    await syncSeries("motogp", 2027);
+    expect(rows().map((r) => r.data)).toEqual([[standing], [standing]]);
+  });
+
+  it("keeps a finished race that left the calendar and cancels only the missing one", async () => {
+    await seedRace("motogp", makeRace({ round: 3 }));
+    fakeAdapter({ fetchSchedule: async () => [makeRace({ round: 3 })] });
+
+    await syncScheduleOnly("motogp", 2026);
+
+    expect([1, 2, 3].map((r) => storedRace("motogp", r)?.status)).toEqual(["completed", "cancelled", "upcoming"]);
+    expect(storedRace("motogp", 1)?.results).toHaveLength(20);
+  });
+});
+
+describe("MotoGP session times", () => {
+  const event = (day: string, sessions: unknown) =>
+    m.fetch.mockImplementation(async (url: string) => {
+      if (url.endsWith("/results/seasons")) return Response.json([{ id: "s", year: 2026 }]);
+      if (url.includes("/results/categories")) return Response.json([{ id: "c", name: "MotoGP" }]);
+      if (url.includes("/results/events")) {
+        return Response.json([{ id: "e", name: "GP", date_start: day, date_end: day, circuit: { id: "x", name: "X" }, country: { iso: "X", name: "X" } }]);
+      }
+      return sessions === "down" ? new Response("", { status: 500 }) : Response.json(sessions);
+    });
+  const at14 = (day: string) => [{ id: "1", type: "RAC", date: `${day}T14:30:00+02:00` }, { id: "2", type: "SPR", date: `${day}T10:00:00+02:00` }];
+
+  it("keeps the stored times when the session request fails", async () => {
+    event("2026-06-07", at14("2026-06-07"));
+    await syncScheduleOnly("motogp", 2026);
+    const known = storedRace("motogp", 1);
+
+    event("2026-06-07", "down");
+    await syncScheduleOnly("motogp", 2026);
+
+    expect(storedRace("motogp", 1)?.sessions).toEqual(known?.sessions);
+    expect(storedRace("motogp", 1)?.date).toBe("2026-06-07T14:30:00+02:00");
+  });
+
+  it("moves to the new day when the event was postponed", async () => {
+    event("2026-06-07", at14("2026-06-07"));
+    await syncScheduleOnly("motogp", 2026);
+
+    event("2026-06-14", "down");
+    await syncScheduleOnly("motogp", 2026);
+
+    expect(storedRace("motogp", 1)?.date).toBe("2026-06-14T12:00:00Z");
+  });
+
+  it("replaces placeholder times with the real ones", async () => {
+    event("2026-06-07", []);
+    await syncScheduleOnly("motogp", 2026);
+
+    event("2026-06-07", at14("2026-06-07"));
+    await syncScheduleOnly("motogp", 2026);
+
+    expect(storedRace("motogp", 1)?.date).toBe("2026-06-07T14:30:00+02:00");
+    expect(storedRace("motogp", 1)?.sessionTimesEstimated).toBeUndefined();
+  });
+});
+
 describe("syncCircuitData", () => {
   const circuit = {
     lengthKm: 5.793, officialLaps: 53, raceDistanceKm: 306.72, firstGrandPrix: 1950,
@@ -236,9 +322,11 @@ describe("syncCircuitData", () => {
   });
 
   it("keeps stored circuit data when the scrapes return nothing", async () => {
-    await syncCircuitData(2026);
+    const result = await syncCircuitData(2026);
 
     expect(stored()).toEqual(circuit);
+    expect(result.synced).toBe(0);
+    expect(result.errors).toHaveLength(1);
   });
 
   it("keeps stored data and reports an error when a scrape throws", async () => {

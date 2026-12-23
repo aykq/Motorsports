@@ -4,6 +4,7 @@ import { lookupCircuitCoords } from "@/lib/circuit-coords";
 import { getWECDrivers } from "./wec-drivers";
 import { scrapeWECDriverStandings, scrapeWECTeamStandings } from "./wec-standings-scraper";
 import { logError } from "@/lib/error-log";
+import { raceDurationHours } from "@/lib/race-duration";
 
 const THESPORTSDB_WEC_ID = "4413";
 const TIMEOUT_MS = 15_000;
@@ -123,11 +124,10 @@ function buildStaticSchedule(season: number): Race[] {
   const now = Date.now();
   return calendar.map((r) => {
     const raceMs = new Date(r.date).getTime();
-    const durationMatch = r.name.match(/(\d+)\s*hour/i);
-    // Not every WEC round name spells out its duration in hours (e.g. "Qatar 1812 km",
-    // "Lone Star Le Mans") — fall back to 6h (WEC's standard race length) instead of 3h,
+    const durationHours = raceDurationHours(r.name);
+    // Not every WEC round name spells out its duration (e.g. "Lone Star Le Mans") — fall back to 6h (WEC's standard race length) instead of 3h,
     // which was cutting most non-"X Hours" races over to "completed" while still running.
-    const liveWindowMs = durationMatch ? (parseInt(durationMatch[1], 10) + 2) * 3_600_000 : 6 * 3_600_000;
+    const liveWindowMs = durationHours !== null ? (durationHours + 2) * 3_600_000 : 6 * 3_600_000;
     const status: RaceStatus = raceMs > now ? "upcoming" : raceMs > now - liveWindowMs ? "live" : "completed";
     const coords = lookupCircuitCoords(r.circuitName);
     return {

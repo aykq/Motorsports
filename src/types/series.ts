@@ -44,6 +44,8 @@ export interface Race {
   date: string;
   sessions: RaceSession[];
   status: RaceStatus;
+  // The source gave no session times, so date and sessions are placeholders.
+  sessionTimesEstimated?: boolean;
   results?: RaceResult[];
   circuitLat?: number;
   circuitLng?: number;
