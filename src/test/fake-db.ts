@@ -63,6 +63,7 @@ function withDefaults(table: PgTable, values: Row): Row {
 function insert(table: PgTable) {
   return {
     values(input: Row | Row[]) {
+      if (Array.isArray(input) && !input.length) throw new Error("values() must be called with at least one value");
       let conflict: "error" | "ignore" | Row = "error";
       const run = () => {
         const rows = rowsOf(table);

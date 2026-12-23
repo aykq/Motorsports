@@ -156,6 +156,12 @@ describe("syncSeries with partly failing sources", () => {
     expect(storedRace("motogp", 2)?.status).toBe("upcoming");
   });
 
+  it("accepts a season that has no calendar yet", async () => {
+    fakeAdapter({ fetchSchedule: async () => [] });
+
+    await expect(syncScheduleOnly("motogp", 2027)).resolves.toBeUndefined();
+  });
+
   it("keeps stored drivers when the source returns none", async () => {
     fakeAdapter({ fetchDrivers: async () => [] });
 
