@@ -122,10 +122,18 @@ export const db = {
   ),
   insert,
   delete: (table: PgTable) => ({
-    where: async (where: SQL) => {
-      const rows = rowsOf(table);
-      const match = matcher(table, where);
-      store.set(getTableName(table), rows.filter((r) => !match(r)));
+    where: (where: SQL) => {
+      const run = () => {
+        const rows = rowsOf(table);
+        const match = matcher(table, where);
+        store.set(getTableName(table), rows.filter((r) => !match(r)));
+        return rows.filter(match);
+      };
+      return {
+        returning: async () => run(),
+        then: (resolve: (v: unknown) => void, reject: (e: unknown) => void) =>
+          new Promise((done) => done(run())).then(resolve, reject),
+      };
     },
   }),
 };

@@ -23,15 +23,25 @@ export interface PushPayload {
   url?: string;
 }
 
-export async function sendPushToSubscribers(
+export interface PushDelivery {
+  sent: number;
+  failed: number;
+  undelivered: number; // failed without the expired subscriptions
+  retryIds: string[]; // subscriptions whose failure may be temporary
+}
+
+// Throws only before the first send, so a caller may safely repeat the whole delivery after an error.
+export async function deliverPush(
   seriesSlug: string,
   sessionType: string | null,
-  payload: PushPayload
-): Promise<{ sent: number; failed: number }> {
+  payload: PushPayload,
+  onlyIds?: string[]
+): Promise<PushDelivery> {
   ensureVapid();
   const subs = await db.query.pushSubscriptions.findMany();
 
   const targets = subs.filter((s) => {
+    if (onlyIds && !onlyIds.includes(s.id)) return false;
     if (!s.seriesEnabled.includes(seriesSlug)) return false;
     if (sessionType === null) return true; // bypass filter for manual sends
     const prefs = (s.sessionPreferences as Record<string, string[]> | null) ?? {};
@@ -42,6 +52,7 @@ export async function sendPushToSubscribers(
   let sent = 0;
   let failed = 0;
   const expiredIds: string[] = [];
+  const retryIds: string[] = [];
 
   await Promise.allSettled(
     targets.map(async (sub) => {
@@ -59,15 +70,25 @@ export async function sendPushToSubscribers(
         const status = (err as { statusCode?: number }).statusCode;
         if (status === 410 || status === 404) {
           expiredIds.push(sub.id);
+        } else if (status === undefined || status === 408 || status === 429 || status >= 500) {
+          retryIds.push(sub.id);
         }
         failed++;
       }
     })
   );
 
+  const delivery = { sent, failed, undelivered: failed - expiredIds.length, retryIds };
+
   if (expiredIds.length > 0) {
-    await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, expiredIds));
+    try {
+      await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, expiredIds));
+    } catch (err) {
+      logError({ source: "push/expired-subscriptions", severity: "warning", message: err instanceof Error ? err.message : String(err) });
+    }
   }
+
+  if (onlyIds && sent === 0) return delivery;
 
   // Her gönderimi logla (manuel = sessionType null, otomatik = cron seans tipi).
   // Loglama hatası asıl gönderimi etkilemesin.
@@ -85,6 +106,15 @@ export async function sendPushToSubscribers(
     logError({ source: "push/notification-log", severity: "warning", message: err instanceof Error ? err.message : String(err) });
   }
 
+  return delivery;
+}
+
+export async function sendPushToSubscribers(
+  seriesSlug: string,
+  sessionType: string | null,
+  payload: PushPayload
+): Promise<{ sent: number; failed: number }> {
+  const { sent, failed } = await deliverPush(seriesSlug, sessionType, payload);
   return { sent, failed };
 }
 

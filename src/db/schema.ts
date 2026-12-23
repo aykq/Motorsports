@@ -201,7 +201,7 @@ export const sentNotifications = pgTable(
     season: integer("season").notNull(),
     round: integer("round").notNull(),
     sessionType: text("session_type").notNull(),
-    notifType: text("notif_type").notNull(), // "pre_1h" | "pre_15m" | "start"
+    notifType: text("notif_type").notNull(), // "<pre_1h|pre_15m|start|results>@<session time>", plus "!<subscription id>" for a pending retry
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (t) => [uniqueIndex("sent_notification_unique_idx").on(t.seriesSlug, t.season, t.round, t.sessionType, t.notifType)]

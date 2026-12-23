@@ -13,9 +13,9 @@ vi.mock("web-push", () => ({ default: { setVapidDetails: vi.fn(), sendNotificati
 vi.mock("@/lib/adapters/f1/motorsport-com-scraper", () => ({ isMScomF1RaceFinished: m.isMScomF1RaceFinished }));
 vi.mock("@/lib/error-log", () => ({ logError: m.logError }));
 
-import { failTable, healTable, resetDb, tableRows } from "@/test/fake-db";
+import { db, failTable, healTable, resetDb, tableRows } from "@/test/fake-db";
 import { HOUR, MINUTE, NOW, at, makeRace, seedDetail, seedRace, showNonF1, subscribe, emptyDetail } from "@/test/fixtures";
-import { cachedRaces, pushSubscriptions } from "@/db/schema";
+import { cachedRaces, notificationLog, pushSubscriptions, sentNotifications } from "@/db/schema";
 import { getCancelledRaceOverrides } from "@/lib/adapters/f1/cancelled-races";
 import { notifySessions } from "./notify-sessions";
 import type { Race, RaceSession } from "@/types/series";
@@ -242,7 +242,7 @@ describe("subscriber filtering and delivery", () => {
     healTable(pushSubscriptions);
   });
 
-  it.fails("retries a notification whose send failed", async () => {
+  it("retries a notification whose send failed", async () => {
     await subscribe("a", ["f1"]);
     await seedRace("f1", raceWith("race", 60 * MINUTE));
     failTable(pushSubscriptions);
@@ -255,7 +255,7 @@ describe("subscriber filtering and delivery", () => {
     expect(m.send).toHaveBeenCalledTimes(1);
   });
 
-  it.fails("retries when the push service rejected every subscriber", async () => {
+  it("retries when the push service rejected every subscriber", async () => {
     await subscribe("a", ["f1"]);
     await seedRace("f1", raceWith("race", 60 * MINUTE));
     m.send.mockRejectedValueOnce(Object.assign(new Error("unavailable"), { statusCode: 503 }));
@@ -268,8 +268,156 @@ describe("subscriber filtering and delivery", () => {
   });
 });
 
+describe("retries after a partly failed delivery", () => {
+  const endpoints = () => m.send.mock.calls.map((c) => (c[0] as { endpoint: string }).endpoint);
+  const run = (minutes: number) => {
+    vi.setSystemTime(NOW + minutes * MINUTE);
+    return notifySessions();
+  };
+  const failFor = (broken: string, statusCode?: number) =>
+    m.send.mockImplementation(async ({ endpoint }: { endpoint: string }) => {
+      if (endpoint === broken) throw Object.assign(new Error("push failed"), { statusCode });
+    });
+
+  beforeEach(async () => {
+    resetDb();
+    await subscribe("ok", ["f1", "motogp"]);
+    await subscribe("busy", ["f1", "motogp"]);
+    await seedRace("f1", raceWith("race", 60 * MINUTE));
+  });
+
+  it.each([503, 429, undefined])("repeats only the subscriber that failed with %s, and only until it succeeds", async (status) => {
+    failFor("busy", status);
+    const first = await run(0);
+    expect(first.sent).toHaveLength(1);
+    expect(first.errors).toHaveLength(1);
+
+    m.send.mockReset().mockResolvedValue({});
+    await run(4);
+    await run(5);
+
+    expect(endpoints()).toEqual(["busy"]);
+  });
+
+  it("repeats once when two retry runs overlap", async () => {
+    failFor("busy", 503);
+    await run(0);
+    m.send.mockReset().mockResolvedValue({});
+
+    vi.setSystemTime(NOW + 5 * MINUTE);
+    const runs = await Promise.all([notifySessions(), notifySessions()]);
+
+    expect(endpoints()).toEqual(["busy"]);
+    expect(runs.flatMap((r) => r.sent)).toHaveLength(1);
+  });
+
+  it("keeps the retry when it fails again and drops it after the window", async () => {
+    failFor("busy", 503);
+    await run(0);
+    await run(4);
+    m.send.mockReset().mockResolvedValue({});
+
+    await run(6);
+    expect(endpoints()).toEqual([]);
+  });
+
+  it("keeps the retry when the subscribers cannot be read", async () => {
+    failFor("busy", 503);
+    await run(0);
+    failTable(pushSubscriptions);
+    await run(3);
+    healTable(pushSubscriptions);
+    m.send.mockReset().mockResolvedValue({});
+
+    await run(5);
+
+    expect(endpoints()).toEqual(["busy"]);
+  });
+
+  it.each([400, 403, 410])("does not repeat a send refused with %s", async (status) => {
+    failFor("busy", status);
+    await run(0);
+    m.send.mockReset().mockResolvedValue({});
+
+    await run(5);
+
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat the delivery when expired subscriptions cannot be removed", async () => {
+    failFor("busy", 410);
+    const remove = vi.spyOn(db, "delete").mockImplementation(() => {
+      throw new Error("db down");
+    });
+    await run(0);
+    remove.mockRestore();
+    m.send.mockReset().mockResolvedValue({});
+
+    await run(5);
+
+    expect(endpoints()).not.toContain("ok");
+  });
+
+  it("retries results without sending them to someone who subscribed later", async () => {
+    tableRows(cachedRaces).length = 0;
+    await showNonF1(true);
+    await seedRace("motogp", raceWith("race", -4 * HOUR));
+    failFor("busy", 503);
+    await run(0);
+    await run(5);
+    expect(tableRows(notificationLog)).toHaveLength(1);
+    await subscribe("late", ["motogp"]);
+    m.send.mockReset().mockResolvedValue({});
+
+    await run(20 * 60);
+
+    expect(endpoints()).toEqual(["busy"]);
+  });
+});
+
+describe("notifications recorded before the session time was part of the key", () => {
+  const legacy = (notifType: string, sentAt: number) =>
+    db.insert(sentNotifications).values({ seriesSlug: "motogp", season: 2026, round: 1, sessionType: "race", notifType, sentAt: new Date(sentAt) });
+
+  beforeEach(() => showNonF1(true));
+
+  it.each([
+    ["pre_1h", 60 * MINUTE, NOW - 5 * MINUTE],
+    ["results", -20 * HOUR, NOW - 16 * HOUR],
+  ])("does not send %s again", async (type, offset, sentAt) => {
+    await legacy(type, sentAt);
+    await seedRace("motogp", raceWith("race", offset));
+
+    await notifySessions();
+
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it("announces a session that was postponed after the recorded send", async () => {
+    await legacy("pre_1h", NOW - 24 * HOUR);
+    await seedRace("motogp", raceWith("race", 60 * MINUTE));
+
+    await notifySessions();
+
+    expect(m.send).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("cancelled, postponed and long races", () => {
-  it.fails("sends nothing for a cancelled race", async () => {
+  it("sends no results again when the start time is corrected afterwards", async () => {
+    await showNonF1(true);
+    await seedRace("motogp", raceWith("race", -4 * HOUR));
+    await notifySessions();
+
+    resetRaces();
+    await seedRace("motogp", raceWith("race", -5 * HOUR));
+    vi.setSystemTime(NOW + 5 * MINUTE);
+    await notifySessions();
+
+    expect(m.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing for a cancelled race", async () => {
     const [cancelled] = getCancelledRaceOverrides(2026);
     vi.setSystemTime(new Date(cancelled.date).getTime() - HOUR);
     await seedRace("f1", cancelled);
@@ -279,7 +427,7 @@ describe("cancelled, postponed and long races", () => {
     expect(m.send).not.toHaveBeenCalled();
   });
 
-  it.fails("announces a rescheduled session again for its new time", async () => {
+  it("announces a rescheduled session again for its new time", async () => {
     await seedRace("f1", raceWith("race", 60 * MINUTE));
     await notifySessions();
 
@@ -291,7 +439,7 @@ describe("cancelled, postponed and long races", () => {
     expect(m.send).toHaveBeenCalledTimes(2);
   });
 
-  it.fails("does not announce Qatar 1812 km results while the race is still running", async () => {
+  it("does not announce Qatar 1812 km results while the race is still running", async () => {
     await showNonF1(true);
     await seedRace("wec", raceWith("race", -4 * HOUR, { name: "Qatar 1812 km" }));
 
