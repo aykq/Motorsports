@@ -1,0 +1,248 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const m = vi.hoisted(() => ({
+  fetch: vi.fn(),
+  adapter: null as unknown,
+  syncRaceDetails: vi.fn(async () => ({ synced: 0, errors: [] as string[] })),
+  scrapeF1CircuitData: vi.fn(),
+  scrapeCircuitHistory: vi.fn(),
+  scrapeWikipediaCircuitSpecs: vi.fn(),
+  summarize: vi.fn(),
+}));
+
+vi.mock("@/db", () => import("@/test/fake-db"));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
+vi.mock("@/lib/race-detail", () => ({ syncRaceDetails: m.syncRaceDetails }));
+vi.mock("@/lib/adapters", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adapters")>();
+  return { ...actual, getAdapter: (slug: string) => m.adapter ?? actual.getAdapter(slug) };
+});
+vi.mock("@/lib/adapters/f1/circuit-scraper", () => ({
+  F1_RACE_URL_SLUGS: { monza: "italy" },
+  scrapeF1CircuitData: m.scrapeF1CircuitData,
+}));
+vi.mock("@/lib/adapters/f1/circuit-history-scraper", () => ({
+  WIKIPEDIA_CIRCUIT_TITLES: {},
+  scrapeCircuitHistory: m.scrapeCircuitHistory,
+  scrapeWikipediaCircuitSpecs: m.scrapeWikipediaCircuitSpecs,
+}));
+vi.mock("@/lib/gemini", () => ({ summarizeCircuitHistory: m.summarize, translateRaceControlMessages: vi.fn() }));
+
+import { db, resetDb, tableRows } from "@/test/fake-db";
+import { HOUR, NOW, at, makeRace, seedRace, storedRace } from "@/test/fixtures";
+import { cachedCircuits, cachedDrivers, cachedRaces, cachedStandings } from "@/db/schema";
+import { syncScheduleOnly, syncSeries, syncCircuitData } from "./sync";
+import type { Race, RaceResult, Standing } from "@/types/series";
+
+const DAY = 24 * HOUR;
+
+const results = (count: number) => Array.from({ length: count }, (_, i) => ({ position: i + 1, driverId: `d${i}` }) as RaceResult);
+const standing = { position: 1, points: 100, wins: 3 } as Standing;
+const driver = { id: "d1", firstName: "A", lastName: "B", nationality: "" };
+
+const finished = (round: number, extra: Partial<Race> = {}) =>
+  makeRace({ round, date: at(-10 * DAY), status: "completed", results: results(20), ...extra });
+
+function fakeAdapter(overrides: Record<string, unknown> = {}) {
+  m.adapter = {
+    fetchSchedule: async () => [finished(1), makeRace({ round: 2 })],
+    fetchStandings: async () => [standing],
+    fetchDrivers: async () => [driver],
+    ...overrides,
+  };
+}
+
+const down = async () => {
+  throw new Error("upstream down");
+};
+
+const standingsData = () => tableRows(cachedStandings).map((r) => r.data);
+
+beforeEach(async () => {
+  resetDb();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  m.adapter = null;
+  m.syncRaceDetails.mockClear();
+  vi.stubGlobal("fetch", m.fetch.mockReset().mockRejectedValue(new Error("network down")));
+  await seedRace("motogp", finished(1));
+  await seedRace("motogp", makeRace({ round: 2 }));
+  await db.insert(cachedStandings).values({ seriesSlug: "motogp", season: 2026, type: "driver", data: [standing] as never });
+  await db.insert(cachedDrivers).values({ seriesSlug: "motogp", driverId: "d1", data: driver });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("syncSeries with partly failing sources", () => {
+  it.each([
+    ["fetchSchedule", "schedule"],
+    ["fetchDrivers", "drivers"],
+  ])("keeps stored data and reports the error when %s fails", async (method, label) => {
+    fakeAdapter({ [method]: down });
+
+    const result = await syncSeries("motogp", 2026);
+
+    expect(result.errors).toEqual([expect.stringMatching(`^${label}:`)]);
+    expect(storedRace("motogp", 1)?.results).toHaveLength(20);
+    expect(standingsData()[0]).toEqual([standing]);
+    expect(tableRows(cachedDrivers)).toHaveLength(1);
+  });
+
+  it.each([
+    ["driver", "team"],
+    ["team", "driver"],
+  ])("keeps stored %s standings when only that request fails", async (broken, healthy) => {
+    await db.insert(cachedStandings).values({ seriesSlug: "motogp", season: 2026, type: "team", data: [standing] as never });
+    const newer = [{ ...standing, points: 125 }];
+    fakeAdapter({
+      fetchStandings: async (_season: number, type: string) => {
+        if (type === broken) throw new Error("down");
+        return newer;
+      },
+    });
+
+    await syncSeries("motogp", 2026);
+
+    const byType = Object.fromEntries(tableRows(cachedStandings).map((r) => [r.type, r.data]));
+    expect(byType).toEqual({ [broken]: [standing], [healthy]: newer });
+  });
+
+  it("saves the schedule even when everything else is down", async () => {
+    fakeAdapter({ fetchSchedule: async () => [makeRace({ round: 3 })], fetchStandings: down, fetchDrivers: down });
+
+    const result = await syncSeries("motogp", 2026);
+
+    expect(storedRace("motogp", 3)).toBeDefined();
+    expect(result.errors).toHaveLength(3);
+  });
+
+  it("does not overwrite a finished race's results with a shorter list", async () => {
+    fakeAdapter({ fetchSchedule: async () => [finished(1, { results: results(3) }), makeRace({ round: 2 })] });
+
+    await syncSeries("motogp", 2026);
+
+    expect(storedRace("motogp", 1)?.results).toHaveLength(20);
+  });
+
+  it("applies a corrected classification of the same size", async () => {
+    const corrected = [...results(20)].reverse();
+    fakeAdapter({ fetchSchedule: async () => [finished(1, { results: corrected }), makeRace({ round: 2 })] });
+
+    await syncSeries("motogp", 2026);
+
+    expect(storedRace("motogp", 1)?.results?.[0].driverId).toBe("d19");
+  });
+
+  it("marks a round that left the calendar as cancelled and restores it when it returns", async () => {
+    fakeAdapter({ fetchSchedule: async () => [finished(1)] });
+    await syncScheduleOnly("motogp", 2026);
+    expect(storedRace("motogp", 2)?.status).toBe("cancelled");
+
+    fakeAdapter();
+    await syncScheduleOnly("motogp", 2026);
+    expect(storedRace("motogp", 2)?.status).toBe("upcoming");
+  });
+
+  it("keeps the stored schedule when the refresh throws", async () => {
+    fakeAdapter({ fetchSchedule: down });
+
+    await expect(syncScheduleOnly("motogp", 2026)).rejects.toThrow("upstream down");
+    expect(tableRows(cachedRaces)).toHaveLength(2);
+    expect(storedRace("motogp", 2)?.status).toBe("upcoming");
+  });
+
+  it("keeps stored drivers when the source returns none", async () => {
+    fakeAdapter({ fetchDrivers: async () => [] });
+
+    await syncSeries("motogp", 2026);
+
+    expect(tableRows(cachedDrivers)).toHaveLength(1);
+  });
+});
+
+describe("upstream returning nothing", () => {
+  it.fails("does not cancel the MotoGP calendar when the MotoGP API is down", async () => {
+    await syncScheduleOnly("motogp", 2026);
+
+    expect(storedRace("motogp", 2)?.status).not.toBe("cancelled");
+  });
+
+  it.fails("does not erase MotoGP standings when the MotoGP API is down", async () => {
+    await syncSeries("motogp", 2026);
+
+    expect(standingsData()[0]).toEqual([standing]);
+  });
+
+  it.fails("does not erase standings when a source returns an empty list", async () => {
+    fakeAdapter({ fetchStandings: async () => [] });
+
+    await syncSeries("motogp", 2026);
+
+    expect(standingsData()[0]).toEqual([standing]);
+  });
+
+  it.fails("does not cancel a finished F1 race when Jolpica returns an empty result list", async () => {
+    await seedRace("f1", finished(1));
+    m.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/2026.json")) {
+        return Response.json({
+          MRData: { RaceTable: { Races: [{
+            season: "2026", round: "1", raceName: "Example Grand Prix", date: "2026-04-30", time: "12:00:00Z",
+            Circuit: { circuitId: "x", circuitName: "X", Location: { lat: "0", long: "0", locality: "X", country: "X" } },
+          }] } },
+        });
+      }
+      if (url.includes("results.json")) return Response.json({ MRData: { total: "0", RaceTable: { Races: [] } } });
+      return Response.json({ MRData: { StandingsTable: { StandingsLists: [] } } });
+    });
+
+    await syncScheduleOnly("f1", 2026);
+
+    expect(storedRace("f1", 1)?.status).toBe("completed");
+  });
+});
+
+describe("syncCircuitData", () => {
+  const circuit = {
+    lengthKm: 5.793, officialLaps: 53, raceDistanceKm: 306.72, firstGrandPrix: 1950,
+    fastestLap: null, trackImageUrl: "/monza.png", corners: 11,
+    history: { tr: "tr", en: "en", sourceHash: "h1", links: [], updatedAt: "2026-01-01T00:00:00Z" },
+  };
+  const stored = () => tableRows<{ data: typeof circuit }>(cachedCircuits)[0]?.data;
+
+  beforeEach(async () => {
+    await db.insert(cachedCircuits).values({ seriesSlug: "f1", circuitId: "monza", data: circuit });
+    m.scrapeF1CircuitData.mockReset().mockResolvedValue(null);
+    m.scrapeCircuitHistory.mockReset().mockResolvedValue(null);
+    m.summarize.mockReset().mockResolvedValue(null);
+  });
+
+  it("keeps stored circuit data when the scrapes return nothing", async () => {
+    await syncCircuitData(2026);
+
+    expect(stored()).toEqual(circuit);
+  });
+
+  it("keeps stored data and reports an error when a scrape throws", async () => {
+    m.scrapeF1CircuitData.mockRejectedValue(new Error("blocked"));
+
+    const result = await syncCircuitData(2026);
+
+    expect(result.errors).toHaveLength(1);
+    expect(stored()).toEqual(circuit);
+  });
+
+  it("keeps the old history text when the new one cannot be summarised", async () => {
+    m.scrapeCircuitHistory.mockResolvedValue({ circuitName: "Monza", rawText: "new", sourceHash: "h2", links: [] });
+
+    const result = await syncCircuitData(2026);
+
+    expect(stored().history.en).toBe("en");
+    expect(result.errors).toHaveLength(1);
+  });
+});

@@ -1,0 +1,288 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const m = vi.hoisted(() => {
+  const source = () => vi.fn();
+  return {
+    jolpica: {
+      jolpicaFetchSchedule: source(),
+      jolpicaFetchResults: source(),
+      jolpicaFetchRaceResults: source(),
+      jolpicaFetchDrivers: source(),
+      jolpicaFetchDriverStandings: source(),
+      jolpicaFetchTeamStandings: source(),
+      jolpicaFetchCircuits: source(),
+      jolpicaFetchPitStops: source(),
+      jolpicaFetchRoundDriverStandings: source(),
+      jolpicaFetchRoundTeamStandings: source(),
+      jolpicaFetchQualifyingResults: source(),
+      jolpicaFetchSprintResults: source(),
+    },
+    openf1: {
+      findOpenF1AllSessionKeys: source(),
+      fetchOpenF1Stints: source(),
+      fetchOpenF1RaceControl: source(),
+      fetchOpenF1PracticeResults: source(),
+      fetchOpenF1QualifyingResults: source(),
+      fetchOpenF1SprintResults: source(),
+      fetchLatestOpenF1Drivers: source(),
+      OpenF1NoDataError: class extends Error {},
+    },
+    mscom: {
+      scrapeF1RaceResults: source(),
+      scrapeF1RaceStints: source(),
+      scrapeF1PracticeResults: source(),
+      scrapeF1QualifyingResults: source(),
+      scrapeF1SprintResults: source(),
+    },
+  };
+});
+
+vi.mock("@/db", () => import("@/test/fake-db"));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/adapters/f1/jolpica", () => m.jolpica);
+vi.mock("@/lib/adapters/f1/openf1", () => m.openf1);
+vi.mock("@/lib/adapters/f1/motorsport-com-scraper", () => m.mscom);
+vi.mock("@/lib/weather", () => ({ fetchRaceWeather: vi.fn(async () => []) }));
+vi.mock("@/lib/gemini", () => ({ translateRaceControlMessages: vi.fn(async () => []) }));
+vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
+
+import { resetDb } from "@/test/fake-db";
+import { HOUR, NOW, at, emptyDetail, makeRace, seedDetail, storedDetail } from "@/test/fixtures";
+import { syncActiveSessionData, syncPendingRaceControl, syncRaceDetails } from "./race-detail";
+import { f1Adapter } from "./adapters/f1";
+import type { Race, RaceDetail, RaceResult } from "@/types/series";
+
+const DAY = 24 * HOUR;
+
+const rows = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ position: i + 1, driverId: `d${i}`, driverName: `D ${i}`, team: "T", time: `1:2${i % 10}.000`, q1: "1:20.000", laps: 50, status: "Finished" }) as unknown as RaceResult);
+
+function completedRace(extra: Partial<Race> = {}): Race {
+  const date = at(-2 * HOUR);
+  return makeRace({
+    date,
+    status: "completed",
+    sessions: [
+      { type: "practice1", date: at(-2 * DAY) },
+      { type: "sprint", date: at(-DAY) },
+      { type: "qualifying", date: at(-DAY) },
+      { type: "race", date },
+    ],
+    ...extra,
+  });
+}
+
+const weekendDetail = (): RaceDetail =>
+  emptyDetail({
+    pitStops: [{ driverId: "d0", driverName: "D 0", lap: 20, stop: 1, duration: "2.3" }],
+    tireStints: [{ driverNumber: 1 } as never],
+    driverStandingsAfter: [{ position: 1, points: 25, wins: 1 }],
+    teamStandingsAfter: [{ position: 1, points: 25, wins: 1 }],
+    qualifyingResults: rows(20) as never,
+    sprintResults: rows(20),
+    practice1Results: rows(20) as never,
+    qualifyingComplete: true,
+    sprintComplete: true,
+    practice1Complete: true,
+    practice1Fetched: true,
+    stintsFetched: true,
+  });
+
+beforeEach(() => {
+  resetDb();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+  vi.setSystemTime(NOW);
+  for (const fn of Object.values({ ...m.jolpica, ...m.openf1, ...m.mscom })) {
+    if (vi.isMockFunction(fn)) fn.mockReset().mockResolvedValue([]);
+  }
+  m.openf1.findOpenF1AllSessionKeys.mockResolvedValue(new Map([["race", 9], ["practice1", 1]]));
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+async function settle<T>(work: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(10_000);
+  return work;
+}
+
+function everySourceDown() {
+  for (const fn of Object.values({ ...m.jolpica, ...m.openf1, ...m.mscom })) {
+    if (vi.isMockFunction(fn)) fn.mockRejectedValue(new Error("down"));
+  }
+}
+
+describe("syncRaceDetails", () => {
+  it("fills in a finished race and marks what was fetched", async () => {
+    m.jolpica.jolpicaFetchQualifyingResults.mockResolvedValue(rows(20));
+    m.openf1.fetchOpenF1RaceControl.mockResolvedValue([{ message: "RED FLAG" }]);
+
+    const result = await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+    expect(result).toEqual({ synced: 1, errors: [] });
+    expect(storedDetail(1)).toMatchObject({ raceControlFetched: true, raceControl: [{ message: "RED FLAG" }] });
+    expect(storedDetail(1)?.qualifyingResults).toHaveLength(20);
+  });
+
+  it("covers a live race and leaves upcoming and cancelled ones alone", async () => {
+    const races = (["upcoming", "cancelled", "live"] as const).map((status, i) => completedRace({ round: i + 1, status }));
+
+    await settle(syncRaceDetails("f1", 2026, races));
+
+    expect([1, 2, 3].map((round) => storedDetail(round) !== undefined)).toEqual([false, false, true]);
+  });
+
+  it("keeps practice, stints and completion flags when a refetch fails", async () => {
+    await seedDetail(1, weekendDetail());
+    everySourceDown();
+
+    await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+    expect(storedDetail(1)).toMatchObject({ practice1Complete: true, stintsFetched: true });
+    expect(storedDetail(1)?.practice1Results).toHaveLength(20);
+    expect(storedDetail(1)?.tireStints).toHaveLength(1);
+  });
+
+  it.fails.each(["qualifyingResults", "sprintResults", "pitStops", "driverStandingsAfter", "teamStandingsAfter"] as const)(
+    "keeps stored %s when a refetch gets nothing",
+    async (field) => {
+      await seedDetail(1, weekendDetail());
+
+      await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+      expect(storedDetail(1)?.[field]).not.toHaveLength(0);
+    }
+  );
+
+  it.fails("keeps the sprint completion flag when a refetch gets nothing", async () => {
+    await seedDetail(1, weekendDetail());
+
+    await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+    expect(storedDetail(1)?.sprintComplete).toBe(true);
+  });
+});
+
+describe("syncPendingRaceControl", () => {
+  const run = (race = completedRace()) => settle(syncPendingRaceControl("f1", 2026, [race]));
+
+  beforeEach(() => {
+    m.openf1.fetchOpenF1RaceControl.mockResolvedValue([{ message: "CHEQUERED" }]);
+  });
+
+  it("fills missing race control shortly after the finish", async () => {
+    await run();
+
+    expect(storedDetail(1)?.raceControl).toEqual([{ message: "CHEQUERED" }]);
+  });
+
+  it.each([
+    ["6 hours old", completedRace({ date: at(-6 * HOUR) })],
+    ["not completed", completedRace({ status: "live" })],
+  ])("skips a race that is %s", async (_label, race) => {
+    await run(race);
+
+    expect(m.openf1.fetchOpenF1RaceControl).not.toHaveBeenCalled();
+  });
+
+  it("does not refetch once race control was fetched", async () => {
+    await seedDetail(1, emptyDetail({ raceControlFetched: true }));
+
+    await run();
+
+    expect(m.openf1.fetchOpenF1RaceControl).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing when the race control request fails", async () => {
+    await seedDetail(1, weekendDetail());
+    m.openf1.fetchOpenF1RaceControl.mockRejectedValue(new Error("down"));
+
+    await run();
+
+    expect(storedDetail(1)).toEqual(weekendDetail());
+  });
+
+  it.fails.each(["qualifyingResults", "sprintResults", "practice1Results", "tireStints", "pitStops"] as const)(
+    "does not erase stored %s when only race control succeeds",
+    async (field) => {
+      await seedDetail(1, weekendDetail());
+
+      await run();
+
+      expect(storedDetail(1)?.[field]).not.toHaveLength(0);
+    }
+  );
+
+  it.fails("does not erase completion flags when only race control succeeds", async () => {
+    await seedDetail(1, weekendDetail());
+
+    await run();
+
+    expect(storedDetail(1)).toMatchObject({ qualifyingComplete: true, sprintComplete: true });
+  });
+});
+
+describe("syncActiveSessionData", () => {
+  const practice = completedRace({ status: "upcoming", date: at(2 * DAY), sessions: [{ type: "practice1", date: at(-HOUR) }] });
+
+  it("keeps the other weekend data while updating one session", async () => {
+    await seedDetail(1, { ...weekendDetail(), practice1Complete: false });
+    m.mscom.scrapeF1PracticeResults.mockResolvedValue(rows(20));
+
+    await settle(syncActiveSessionData("f1", 2026, practice));
+
+    expect(storedDetail(1)?.practice1Complete).toBe(true);
+    expect(storedDetail(1)?.qualifyingResults).toHaveLength(20);
+  });
+
+  it.fails("does not erase stored practice rows when both sources return nothing", async () => {
+    await seedDetail(1, emptyDetail({ practice1Results: rows(10) as never }));
+
+    await settle(syncActiveSessionData("f1", 2026, practice));
+
+    expect(storedDetail(1)?.practice1Results).toHaveLength(10);
+  });
+});
+
+describe("F1 race results from two sources", () => {
+  const schedule = async (race: Race, jolpica: RaceResult[] = []) => {
+    m.jolpica.jolpicaFetchSchedule.mockResolvedValue([race]);
+    m.jolpica.jolpicaFetchResults.mockResolvedValue(new Map(jolpica.length ? [[race.round, jolpica]] : []));
+    return (await settle(f1Adapter.fetchSchedule(2026)))[0];
+  };
+
+  beforeEach(() => {
+    m.mscom.scrapeF1RaceResults.mockResolvedValue(rows(20));
+  });
+
+  it("uses motorsport.com until Jolpica publishes", async () => {
+    expect((await schedule(completedRace())).results).toHaveLength(20);
+  });
+
+  it("prefers Jolpica once it has results", async () => {
+    const official = rows(20).map((r) => ({ ...r, driverId: `official-${r.driverId}` }));
+
+    expect((await schedule(completedRace(), official)).results?.[0].driverId).toBe("official-d0");
+  });
+
+  it.each([
+    ["cancelled", completedRace({ status: "cancelled" })],
+    ["not started", completedRace({ date: at(HOUR), status: "upcoming" })],
+    ["older than 48 hours", completedRace({ date: at(-48 * HOUR) })],
+  ])("does not scrape results for a race that is %s", async (_label, race) => {
+    expect((await schedule(race)).results).toBeUndefined();
+  });
+
+  it("keeps the race when the scraper fails", async () => {
+    m.mscom.scrapeF1RaceResults.mockRejectedValue(new Error("blocked"));
+
+    const race = await schedule(completedRace());
+
+    expect(race.round).toBe(1);
+    expect(race.results).toBeUndefined();
+  });
+});
