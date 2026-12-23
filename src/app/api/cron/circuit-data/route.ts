@@ -20,18 +20,19 @@ export async function POST(request: Request) {
   try {
     const season = new Date().getFullYear();
     const result = await syncCircuitData(season);
+    const failed = result.errors.length > 0 && result.synced === 0;
     if (result.errors.length) {
-      await logError({ source: "cron/circuit-data", severity: "warning", message: result.errors.join("; ") });
+      await logError({ source: "cron/circuit-data", severity: failed ? "error" : "warning", message: result.errors.join("; ") });
     }
 
-    response = NextResponse.json({ ok: true, ...result });
+    response = NextResponse.json({ ok: !failed, ...result }, { status: failed ? 500 : 200 });
   } catch (err) {
     await logError({
       source: "cron/circuit-data",
       severity: "error",
       message: err instanceof Error ? err.message : String(err),
     });
-    response = NextResponse.json({ error: "Internal error" }, { status: 500 });
+    response = NextResponse.json({ ok: false, error: "Internal error" }, { status: 500 });
   } finally {
     // Scrape başarısız olsa da retention temizliği atlanmasın diye finally'de —
     // bkz. docs/cron-setup.md.

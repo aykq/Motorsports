@@ -19,16 +19,18 @@ export async function POST(request: Request) {
     if (!recent.length) return NextResponse.json({ ok: true, synced: 0 });
 
     const result = await syncRaceDetails("f1", season, recent);
+    // Not `synced === 0`: races that are already complete are skipped without being counted.
+    const failed = result.errors.length >= recent.length;
     if (result.errors.length) {
-      await logError({ source: "cron/race-details", severity: "warning", message: result.errors.join("; ") });
+      await logError({ source: "cron/race-details", severity: failed ? "error" : "warning", message: result.errors.join("; ") });
     }
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json({ ok: !failed, ...result }, { status: failed ? 500 : 200 });
   } catch (err) {
     await logError({
       source: "cron/race-details",
       severity: "error",
       message: err instanceof Error ? err.message : String(err),
     });
-    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Internal error" }, { status: 500 });
   }
 }

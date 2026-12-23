@@ -12,8 +12,9 @@ export async function POST(request: Request) {
     const result = await notifySessions();
     if (result.sent.length) console.log("[cron/notify] sent:", result.sent);
     if (result.errors.length) {
-      await logError({ source: "cron/notify", severity: "warning", message: result.errors.join("; ") });
+      await logError({ source: "cron/notify", severity: result.failed ? "error" : "warning", message: result.errors.join("; ") });
     }
+    if (result.failed) return NextResponse.json({ ok: false, ...result }, { status: 500 });
     return NextResponse.json(result);
   } catch (err) {
     await logError({
@@ -21,6 +22,6 @@ export async function POST(request: Request) {
       severity: "error",
       message: err instanceof Error ? err.message : String(err),
     });
-    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Internal error" }, { status: 500 });
   }
 }

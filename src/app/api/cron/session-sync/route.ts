@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyCronSecret } from "@/lib/cron-auth";
 import { db } from "@/db";
+import { recomputeRaceStatus } from "@/lib/cache";
 import { isActiveRaceWeekend, syncActiveSessionData, syncPendingRaceControl } from "@/lib/race-detail";
 import type { Race } from "@/types/series";
 import { logError } from "@/lib/error-log";
@@ -17,40 +18,43 @@ export async function POST(request: Request) {
   }
 
   try {
-    const allRows = await db.query.cachedRaces.findMany().catch(() => []);
+    const allRows = await db.query.cachedRaces.findMany();
     const showNonF1 = await getShowNonF1Series();
     const activeRows = allRows.filter(
       (row) => (showNonF1 || row.seriesSlug === "f1") && isActiveRaceWeekend(row.data as Race)
     );
     const season = new Date().getFullYear();
     const errors: string[] = [];
+    let succeeded = 0;
 
     for (const row of activeRows) {
       const race = row.data as Race;
       try {
         await syncActiveSessionData(row.seriesSlug, season, race);
+        succeeded++;
       } catch (err) {
         errors.push(`${row.seriesSlug} R${race.round}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
     try {
-      const f1Races = allRows.filter((row) => row.seriesSlug === "f1").map((row) => row.data as Race);
+      const f1Races = allRows.filter((row) => row.seriesSlug === "f1").map((row) => recomputeRaceStatus(row.data as Race, row.seriesSlug));
       await syncPendingRaceControl("f1", season, f1Races);
     } catch (err) {
       errors.push(`f1 race-control catchup: ${err instanceof Error ? err.message : String(err)}`);
     }
 
+    const failed = errors.length > 0 && succeeded === 0;
     if (errors.length) {
-      await logError({ source: "cron/session-sync", severity: "warning", message: errors.join("; ") });
+      await logError({ source: "cron/session-sync", severity: failed ? "error" : "warning", message: errors.join("; ") });
     }
-    return NextResponse.json({ ok: true, active: activeRows.length, errors });
+    return NextResponse.json({ ok: !failed, active: activeRows.length, errors }, { status: failed ? 500 : 200 });
   } catch (err) {
     await logError({
       source: "cron/session-sync",
       severity: "error",
       message: err instanceof Error ? err.message : String(err),
     });
-    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Internal error" }, { status: 500 });
   }
 }

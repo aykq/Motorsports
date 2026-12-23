@@ -16,13 +16,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // STATUS_DRIVEN_SERIES tamamı non-F1 — UI'da gizliyken bu route'un hiç işi yok.
-  if (!(await getShowNonF1Series())) {
-    return NextResponse.json({ ok: true, refreshed: [] });
-  }
-
   try {
-    const allRows = await db.query.cachedRaces.findMany().catch(() => []);
+    // STATUS_DRIVEN_SERIES tamamı non-F1 — UI'da gizliyken bu route'un hiç işi yok.
+    if (!(await getShowNonF1Series())) {
+      return NextResponse.json({ ok: true, refreshed: [] });
+    }
+
+    const allRows = await db.query.cachedRaces.findMany();
     const activeSlugs = [...new Set(
       allRows
         .filter((row) =>
@@ -39,22 +39,24 @@ export async function POST(request: Request) {
 
     for (const slug of activeSlugs) {
       try {
-        await syncScheduleOnly(slug, season);
+        const problem = await syncScheduleOnly(slug, season);
+        if (problem) errors.push(`${slug}: ${problem}`);
       } catch (err) {
         errors.push(`${slug}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
+    const failed = errors.length >= activeSlugs.length;
     if (errors.length) {
-      await logError({ source: "cron/status-refresh", severity: "warning", message: errors.join("; ") });
+      await logError({ source: "cron/status-refresh", severity: failed ? "error" : "warning", message: errors.join("; ") });
     }
-    return NextResponse.json({ ok: true, refreshed: activeSlugs, errors });
+    return NextResponse.json({ ok: !failed, refreshed: activeSlugs, errors }, { status: failed ? 500 : 200 });
   } catch (err) {
     await logError({
       source: "cron/status-refresh",
       severity: "error",
       message: err instanceof Error ? err.message : String(err),
     });
-    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Internal error" }, { status: 500 });
   }
 }

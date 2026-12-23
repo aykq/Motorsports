@@ -146,13 +146,24 @@ describe("/api/sync/[series]", () => {
     expect(result.errors.map((e: string) => e.split(":")[0])).toEqual(["schedule", "driver standings", "team standings", "drivers"]);
   });
 
-  it.fails("does not answer with a success status when every source failed", async () => {
+  it("does not answer with a success status when every source failed", async () => {
     const response = await syncF1(post(SECRET));
 
     expect(response.ok).toBe(false);
   });
 
-  it.fails("records an error when every source failed", async () => {
+  it("answers 500 for a dead MotoGP API and 200 for a season without data", async () => {
+    await showNonF1(true);
+    expect((await syncF1(post(SECRET), "motogp")).status).toBe(200);
+
+    await seedRace("motogp", makeRace());
+    const response = await syncF1(post(SECRET), "motogp");
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ ok: false, result: { errors: [expect.stringContaining("schedule")] } });
+  });
+
+  it("records an error when every source failed", async () => {
     await syncF1(post(SECRET));
 
     expect(m.logError).toHaveBeenCalled();
@@ -166,20 +177,78 @@ describe("/api/cron/news", () => {
     expect(Object.keys(results)).toEqual(["f1"]);
   });
 
-  it.fails("does not report a series as ok when its article list could not be fetched", async () => {
+  it("does not report a series as ok when its article list could not be fetched", async () => {
     const { results } = await (await news(post(SECRET))).json();
 
     expect(results.f1).not.toBe("ok");
   });
 
-  it.fails("does not answer with a success status when every series failed", async () => {
+  it("does not answer with a success status when every series failed", async () => {
     const response = await news(post(SECRET));
 
     expect(response.ok).toBe(false);
   });
 });
 
+describe("/api/cron/news with several series", () => {
+  it("answers 200 and lists the errors when one series still works", async () => {
+    await showNonF1(true);
+    m.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/f1/news/")) return new Response("<html></html>");
+      throw new Error("network down");
+    });
+
+    const response = await news(post(SECRET));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.results.f1).toBe("ok");
+    expect(body.errors).toHaveLength(3);
+  });
+});
+
 describe("/api/cron/notify", () => {
+  beforeEach(async () => {
+    await subscribe("a", ["f1"]);
+    await subscribe("b", ["f1"]);
+    await seedRace("f1", makeRace({ date: at(HOUR) }));
+  });
+
+  it("answers 200 and lists the error when only some sends failed", async () => {
+    m.send.mockRejectedValueOnce(new Error("busy"));
+
+    const response = await notify(post(SECRET));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).errors).toHaveLength(1);
+  });
+
+  it("stays successful while one subscriber keeps failing on every retry", async () => {
+    m.send.mockImplementation(async ({ endpoint }: { endpoint: string }) => {
+      if (endpoint === "b") throw Object.assign(new Error("busy"), { statusCode: 503 });
+    });
+    expect((await notify(post(SECRET))).status).toBe(200);
+    m.logError.mockClear();
+
+    vi.setSystemTime(NOW + 5 * 60 * 1000);
+    const response = await notify(post(SECRET));
+
+    expect(m.send).toHaveBeenCalledTimes(3);
+    expect(response.status).toBe(200);
+    expect((await response.json()).errors).toHaveLength(1);
+    expect(m.logError).toHaveBeenCalledWith(expect.objectContaining({ source: "cron/notify", severity: "warning" }));
+  });
+
+  it("answers 500 when every send failed", async () => {
+    m.send.mockRejectedValue(new Error("busy"));
+
+    const response = await notify(post(SECRET));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ ok: false });
+  });
+
   it("answers 500 when the database is unavailable", async () => {
     failTable(cachedRaces);
 
@@ -197,13 +266,24 @@ describe("/api/cron/race-details", () => {
     expect((await raceDetails(post(SECRET))).status).toBe(500);
   });
 
-  it.fails("does not answer with a success status when every race failed", async () => {
+  it("does not answer with a success status when every race failed", async () => {
     await seedRace("f1", makeRace({ date: at(-24 * HOUR) }));
     m.syncDetails.mockResolvedValueOnce({ synced: 0, errors: ["round 1: boom"] });
 
     const response = await raceDetails(post(SECRET));
 
     expect(response.ok).toBe(false);
+  });
+
+  it("stays successful when one of several races failed", async () => {
+    await seedRace("f1", makeRace({ round: 1, date: at(-48 * HOUR) }));
+    await seedRace("f1", makeRace({ round: 2, date: at(-24 * HOUR) }));
+    m.syncDetails.mockResolvedValueOnce({ synced: 0, errors: ["round 1: boom"] });
+
+    const response = await raceDetails(post(SECRET));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, errors: ["round 1: boom"] });
   });
 
   it("has nothing to do before the first race", async () => {
@@ -242,7 +322,7 @@ describe("/api/cron/circuit-data", () => {
     expect(m.logError).toHaveBeenCalledWith(expect.objectContaining({ source: "cron/circuit-data", severity: "error" }));
   });
 
-  it.fails("does not answer with a success status when every circuit failed", async () => {
+  it("does not answer with a success status when every circuit failed", async () => {
     m.syncCircuit.mockResolvedValueOnce({ synced: 0, skipped: 0, errors: ["monza: blocked"] });
 
     const response = await circuitData(post(SECRET));
@@ -284,7 +364,7 @@ describe("/api/cron/session-sync", () => {
     expect(m.logError).toHaveBeenCalledWith(expect.objectContaining({ source: "cron/session-sync" }));
   });
 
-  it.fails("does not answer with a success status when the race list cannot be read", async () => {
+  it("does not answer with a success status when the race list cannot be read", async () => {
     failTable(cachedRaces);
 
     const response = await sessionSync(post(SECRET));
@@ -320,7 +400,13 @@ describe("/api/cron/status-refresh", () => {
     expect(m.logError).toHaveBeenCalledWith(expect.objectContaining({ source: "cron/status-refresh" }));
   });
 
-  it.fails("does not answer with a success status when every series failed", async () => {
+  it("answers 500 when the only active source returns an empty calendar", async () => {
+    m.syncSchedule.mockResolvedValueOnce("empty").mockResolvedValueOnce("empty");
+
+    expect((await statusRefresh(post(SECRET))).status).toBe(500);
+  });
+
+  it("does not answer with a success status when every series failed", async () => {
     m.syncSchedule.mockRejectedValueOnce(new Error("boom")).mockRejectedValueOnce(new Error("boom"));
 
     const response = await statusRefresh(post(SECRET));
@@ -328,7 +414,7 @@ describe("/api/cron/status-refresh", () => {
     expect(response.ok).toBe(false);
   });
 
-  it.fails("does not answer with a success status when the race list cannot be read", async () => {
+  it("does not answer with a success status when the race list cannot be read", async () => {
     failTable(cachedRaces);
 
     const response = await statusRefresh(post(SECRET));
