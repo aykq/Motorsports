@@ -46,6 +46,8 @@ export interface Race {
   status: RaceStatus;
   // The source gave no session times, so date and sessions are placeholders.
   sessionTimesEstimated?: boolean;
+  // When the source's calendar first came back without this round (epoch ms).
+  missingSince?: number;
   results?: RaceResult[];
   circuitLat?: number;
   circuitLng?: number;

@@ -72,20 +72,9 @@ export interface SyncResult {
   failed: boolean; // there were errors and no source delivered any data
 }
 
-/**
- * Önceki sync'te DB'de olan ama yeni API verisinde artık olmayan round'ları
- * "cancelled" olarak işaretleyip listeye ekler.
- *
- * Nasıl çalışır:
- *   - Her seri için API schedule çekilir (yeni liste)
- *   - DB'deki önceki liste ile diff alınır
- *   - DB'de var + yeni listede yok + zaten cancelled değil → iptal edildi
- *   - Yarış tarihi geçmemişse de iptal sayılır (sezon ortası duyuru)
- *
- * False-positive riski: API geçici hata verirse bir round kaybolabilir.
- * Ancak bir sonraki sync'te Jolpica o round'u geri getirirse upsert
- * otomatik olarak durumu düzeltir (cancelled → upcoming/completed).
- */
+// Sources sometimes return a partial calendar, so a round has to stay missing before it counts as cancelled.
+const CANCEL_AFTER_MISSING_MS = 25 * 60 * 1000;
+
 async function mergeRemovedAsCancelled(
   slug: string,
   season: number,
@@ -104,8 +93,15 @@ async function mergeRemovedAsCancelled(
       r.status !== "cancelled"           // zaten iptal değil
   );
 
+  const now = Date.now();
+  const kept = removedRaces.map(({ missingSince = now, ...race }): Race =>
+    now - missingSince >= CANCEL_AFTER_MISSING_MS
+      ? { ...race, status: "cancelled" }
+      : { ...race, missingSince }
+  );
+
   return {
-    races: [...incomingRaces, ...removedRaces.map((r) => ({ ...r, status: "cancelled" as const }))],
+    races: [...incomingRaces, ...kept],
     sourceEmpty: false,
   };
 }

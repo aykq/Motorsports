@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    # deploy.yml runs these tests for its own branches.
+    branches-ignore: [main, ghcr-deploy]
   pull_request:
+  workflow_call:
 
 jobs:
   test:

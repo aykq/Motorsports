@@ -31,7 +31,7 @@ vi.mock("@/lib/adapters/f1/circuit-history-scraper", () => ({
 vi.mock("@/lib/gemini", () => ({ summarizeCircuitHistory: m.summarize, translateRaceControlMessages: vi.fn() }));
 
 import { db, resetDb, tableRows } from "@/test/fake-db";
-import { HOUR, NOW, at, makeRace, seedRace, storedRace } from "@/test/fixtures";
+import { HOUR, MINUTE, NOW, at, makeRace, seedRace, storedRace } from "@/test/fixtures";
 import { cachedCircuits, cachedDrivers, cachedRaces, cachedStandings } from "@/db/schema";
 import { syncScheduleOnly, syncSeries, syncCircuitData } from "./sync";
 import type { Race, RaceResult, Standing } from "@/types/series";
@@ -148,11 +148,38 @@ describe("syncSeries with partly failing sources", () => {
   it("marks a round that left the calendar as cancelled and restores it when it returns", async () => {
     fakeAdapter({ fetchSchedule: async () => [finished(1)] });
     await syncScheduleOnly("motogp", 2026);
+    vi.setSystemTime(NOW + 30 * MINUTE);
+    await syncScheduleOnly("motogp", 2026);
     expect(storedRace("motogp", 2)?.status).toBe("cancelled");
+    expect(storedRace("motogp", 2)?.missingSince).toBeUndefined();
 
     fakeAdapter();
     await syncScheduleOnly("motogp", 2026);
     expect(storedRace("motogp", 2)?.status).toBe("upcoming");
+  });
+
+  it("does not cancel a round on one partial calendar or on quick repeats of it", async () => {
+    fakeAdapter({ fetchSchedule: async () => [finished(1)] });
+    for (const minutes of [0, 1, 10, 24]) {
+      vi.setSystemTime(NOW + minutes * MINUTE);
+      await syncScheduleOnly("motogp", 2026);
+      expect(storedRace("motogp", 2)).toMatchObject({ status: "upcoming", missingSince: NOW });
+    }
+  });
+
+  it("starts counting again when the round came back in between", async () => {
+    fakeAdapter({ fetchSchedule: async () => [finished(1)] });
+    await syncScheduleOnly("motogp", 2026);
+
+    fakeAdapter();
+    vi.setSystemTime(NOW + 20 * MINUTE);
+    await syncScheduleOnly("motogp", 2026);
+    expect(storedRace("motogp", 2)?.missingSince).toBeUndefined();
+
+    fakeAdapter({ fetchSchedule: async () => [finished(1)] });
+    vi.setSystemTime(NOW + 40 * MINUTE);
+    await syncSeries("motogp", 2026);
+    expect(storedRace("motogp", 2)).toMatchObject({ status: "upcoming", missingSince: NOW + 40 * MINUTE });
   });
 
   it("keeps the stored schedule when the refresh throws", async () => {
@@ -253,6 +280,8 @@ describe("telling an outage from a season without data", () => {
     await seedRace("motogp", makeRace({ round: 3 }));
     fakeAdapter({ fetchSchedule: async () => [makeRace({ round: 3 })] });
 
+    await syncScheduleOnly("motogp", 2026);
+    vi.setSystemTime(NOW + 30 * MINUTE);
     await syncScheduleOnly("motogp", 2026);
 
     expect([1, 2, 3].map((r) => storedRace("motogp", r)?.status)).toEqual(["completed", "cancelled", "upcoming"]);
