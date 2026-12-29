@@ -1,19 +1,23 @@
+import { properName } from "@/lib/driver-name";
 import type { PracticeDriverResult, RaceDetail } from "@/types/series";
 
-// Practice driver ids are a projection of race.results (mapped by car number).
-// When race.results ids get corrected, re-derive these; only rewrite an id that
+export type DriverIdentity = { driverId: string; driverName: string };
+
+// Practice drivers are a projection of race.results (mapped by car number).
+// When race.results get corrected, re-derive these; only rewrite an id that
 // has a canonical match, never blank one out.
-export function reconcilePracticeDriverIds(
+export function reconcilePracticeDrivers(
   results: PracticeDriverResult[],
-  numberToDriverId: Map<number, string>
+  byNumber: Map<number, DriverIdentity>
 ): PracticeDriverResult[] {
   let changed = false;
   const out = results.map((r) => {
-    if (r.driverNumber == null) return r;
-    const canonical = numberToDriverId.get(r.driverNumber);
-    if (!canonical || canonical === r.driverId) return r;
+    const canonical = r.driverNumber != null ? byNumber.get(r.driverNumber) : undefined;
+    const driverId = canonical?.driverId ?? r.driverId;
+    const driverName = canonical?.driverName ?? properName(r.driverName);
+    if (driverId === r.driverId && driverName === r.driverName) return r;
     changed = true;
-    return { ...r, driverId: canonical };
+    return { ...r, driverId, driverName };
   });
   return changed ? out : results;
 }

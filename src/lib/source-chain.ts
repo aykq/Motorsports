@@ -28,14 +28,14 @@ const MINUTE_MS = 60 * 1000;
 
 // The elapsed floor keeps a table that is published mid-session from being announced as the result.
 export function isReadyToAnnounce(
-  session: "qualifying" | "sprint" | "race",
+  session: "qualifying" | "sprintQuali" | "sprint" | "race",
   results: ReadonlyArray<QualifyingDriverResult | RaceResult>,
   elapsedMs: number
 ): boolean {
   if (results.length < 15) return false;
   if (session === "sprint") return elapsedMs >= 25 * MINUTE_MS;
   if (session === "race") return elapsedMs >= 60 * MINUTE_MS;
-  return elapsedMs >= 55 * MINUTE_MS && results.filter((r) => "q3" in r && r.q3).length >= 5;
+  return elapsedMs >= (session === "sprintQuali" ? 40 : 55) * MINUTE_MS && results.filter((r) => "q3" in r && r.q3).length >= 5;
 }
 
 export type CompletableSession = "practice" | "qualifying" | "sprintQuali";
