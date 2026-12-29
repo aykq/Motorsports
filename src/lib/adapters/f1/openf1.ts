@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { properName } from "@/lib/driver-name";
 import type {
   TireStint,
   TireCompound,
@@ -141,11 +142,13 @@ export async function fetchOpenF1Drivers(sessionKey: number): Promise<OpenF1Driv
     z.array(OpenF1DriverSchema)
   );
   const seen = new Set<number>();
-  return drivers.filter((d) => {
-    if (seen.has(d.driver_number)) return false;
-    seen.add(d.driver_number);
-    return true;
-  });
+  return drivers
+    .filter((d) => {
+      if (seen.has(d.driver_number)) return false;
+      seen.add(d.driver_number);
+      return true;
+    })
+    .map((d) => ({ ...d, full_name: properName(d.full_name) }));
 }
 
 export async function fetchLatestOpenF1Drivers(year: number): Promise<OpenF1Driver[]> {
@@ -381,10 +384,24 @@ export async function fetchOpenF1QualifyingResults(
 }
 
 const SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1];
+const RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
-export async function fetchOpenF1SprintResults(
+export const fetchOpenF1SprintResults = (sessionKey: number, driverIdByCode: Map<string, string>) =>
+  fetchClassification(sessionKey, driverIdByCode, SPRINT_POINTS);
+
+export const fetchOpenF1RaceResults = (sessionKey: number, driverIdByCode: Map<string, string>) =>
+  fetchClassification(sessionKey, driverIdByCode, RACE_POINTS);
+
+function formatRaceTime(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const rest = formatLapTime(seconds % 3600);
+  return hours ? `${hours}:${rest.padStart(9, "0")}` : rest;
+}
+
+async function fetchClassification(
   sessionKey: number,
-  driverIdByCode: Map<string, string>
+  driverIdByCode: Map<string, string>,
+  pointsByPosition: number[]
 ): Promise<RaceResult[]> {
   const [rows, drivers] = await Promise.all([
     openF1Fetch(
@@ -417,9 +434,9 @@ export async function fetchOpenF1SprintResults(
       driverCode: code,
       driverNumber: num,
       team: driver?.team_name ?? "",
-      time: position === 1 && typeof row.duration === "number" ? formatLapTime(row.duration) : undefined,
+      time: position === 1 && typeof row.duration === "number" ? formatRaceTime(row.duration) : undefined,
       gap: position !== 1 && !out ? gapStr : undefined,
-      points: out ? 0 : (SPRINT_POINTS[position - 1] ?? 0),
+      points: out ? 0 : (pointsByPosition[position - 1] ?? 0),
       status: out ?? "Finished",
       laps: typeof row.number_of_laps === "number" ? row.number_of_laps : undefined,
     });

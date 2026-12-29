@@ -191,6 +191,7 @@ export interface RaceDetail {
   sprintComplete?: boolean;
   qualifyingReady?: boolean;
   sprintReady?: boolean;
+  sprintQualiReady?: boolean;
   recap?: { tr: string; en: string; sourceHash: string };
 }
 

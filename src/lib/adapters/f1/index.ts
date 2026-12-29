@@ -15,6 +15,7 @@ import { scrapeF1RaceResults } from "./motorsport-com-scraper";
 import { normalizeScrapedResults } from "./normalize-scraped-results";
 import { raceResultsLookIncomplete } from "./results-completeness";
 import { ensureOrder, renumberByPosition } from "./session-order";
+import { isReadyToAnnounce } from "@/lib/source-chain";
 
 async function mergeDriverHeadshots(
   drivers: Driver[],
@@ -92,7 +93,7 @@ export const f1Adapter: SeriesAdapter = {
 
         if (isRecentFinished) {
           const msResults = await scrape().catch(() => []);
-          if (msResults.length > 0) {
+          if (isReadyToAnnounce("race", msResults, now - raceTime)) {
             return { ...race, results: await ensureOrder(msResults, `${season}/${race.round} race mscom`, renumberByPosition) };
           }
         }

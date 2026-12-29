@@ -5,6 +5,7 @@ vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 import {
   fetchOpenF1Sessions,
   fetchOpenF1SprintResults,
+  fetchOpenF1RaceResults,
   fetchOpenF1PracticeResults,
   OpenF1NoDataError,
   __clearOpenF1SessionCache,
@@ -108,6 +109,20 @@ describe("fetchOpenF1SprintResults", () => {
       [4, "DDD", "Retired"],
     ]);
     expect(results[2].points).toBe(0);
+  });
+});
+
+describe("fetchOpenF1RaceResults", () => {
+  it("gives race points, the full race time and normally written names", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).includes("/drivers")
+        ? jsonResponse([{ driver_number: 16, full_name: "Charles LECLERC", name_acronym: "LEC", team_name: "Ferrari", session_key: 1, meeting_key: 1 }])
+        : jsonResponse([{ driver_number: 16, position: 1, duration: 5762.143, dnf: false }])
+    );
+
+    const [winner] = await fetchOpenF1RaceResults(1, new Map([["LEC", "leclerc"]]));
+
+    expect(winner).toMatchObject({ driverId: "leclerc", driverName: "Charles Leclerc", points: 25, time: "1:36:02.143" });
   });
 });
 

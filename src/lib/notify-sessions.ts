@@ -22,7 +22,7 @@ const F1_RESULTS_FLAGS: Partial<Record<string, ReadonlyArray<keyof RaceDetail>>>
   practice2: ["practice2Complete"],
   practice3: ["practice3Complete"],
   qualifying: ["qualifyingComplete", "qualifyingReady"],
-  sprintQuali: ["sprintQualiComplete"],
+  sprintQuali: ["sprintQualiComplete", "sprintQualiReady"],
   sprint: ["sprintComplete", "sprintReady"],
 };
 

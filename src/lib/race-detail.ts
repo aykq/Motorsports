@@ -1,7 +1,8 @@
 import { cache } from "react";
 import type { Driver, Race, RaceDetail, RaceResult, PracticeDriverResult, QualifyingDriverResult, Standing, TireStint } from "@/types/series";
 import { getCachedDrivers, getCachedSchedule, getRaceDetailRaw, setCachedRaceDetail, setCachedSchedule } from "@/lib/cache";
-import { mergeFetchedRaceDetail, reconcilePracticeDriverIds } from "@/lib/race-detail-merge";
+import { properName } from "@/lib/driver-name";
+import { mergeFetchedRaceDetail, reconcilePracticeDrivers, type DriverIdentity } from "@/lib/race-detail-merge";
 import {
   jolpicaFetchPitStops,
   jolpicaFetchRoundDriverStandings,
@@ -17,6 +18,7 @@ import {
   fetchOpenF1PracticeResults,
   fetchOpenF1QualifyingResults,
   fetchOpenF1SprintResults,
+  fetchOpenF1RaceResults,
   OpenF1NoDataError,
 } from "@/lib/adapters/f1/openf1";
 import {
@@ -63,22 +65,8 @@ const EMPTY_DETAIL: RaceDetail = {
   practice3Results: [],
 };
 
-function buildNumberToDriverIdMap(sources: RaceResult[]): Map<number, string> {
-  const map = new Map<number, string>();
-  for (const r of sources) {
-    if (r.driverNumber != null) map.set(r.driverNumber, r.driverId);
-  }
-  return map;
-}
-
-function attachDriverIds(
-  results: PracticeDriverResult[],
-  numberToDriverId: Map<number, string>
-): PracticeDriverResult[] {
-  return results.map((r) => ({
-    ...r,
-    driverId: (r.driverNumber != null ? numberToDriverId.get(r.driverNumber) : undefined) ?? r.driverId,
-  }));
+function driversByNumber(sources: RaceResult[]): Map<number, DriverIdentity> {
+  return new Map(sources.flatMap((r) => (r.driverNumber != null ? [[r.driverNumber, { driverId: r.driverId, driverName: r.driverName }] as const] : [])));
 }
 
 const SPRINT_FINAL_SOURCE: ResultSource = "jolpica";
@@ -191,7 +179,7 @@ const hasQualifyingTimes = (rows: QualifyingDriverResult[] | undefined) => !!row
 const totalPoints = (standings: Standing[] | undefined) => (standings ?? []).reduce((sum, s) => sum + s.points, 0);
 
 // Jolpica fills these in hours after the race, when the session windows are already closed.
-async function refillLateData(season: number, race: Race, stored: RaceDetail, standingsStale: boolean): Promise<RaceDetail | null> {
+async function refillLateData(season: number, race: Race, stored: RaceDetail, pointsBefore: number): Promise<RaceDetail | null> {
   const patch: Partial<RaceDetail> = {};
 
   if (race.sessions.some((s) => s.type === "qualifying") && !hasQualifyingTimes(stored.qualifyingResults)) {
@@ -204,12 +192,14 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail, st
     }
   }
 
-  if (!stored.driverStandingsAfter?.length || standingsStale) {
+  // Right after a race Jolpica still answers with the standings from the round before.
+  const storedPoints = totalPoints(stored.driverStandingsAfter);
+  if (storedPoints <= pointsBefore) {
     const [drivers, teams] = await Promise.all([
       jolpicaFetchRoundDriverStandings(season, race.round),
       jolpicaFetchRoundTeamStandings(season, race.round),
     ]);
-    if (totalPoints(drivers) > totalPoints(stored.driverStandingsAfter)) {
+    if (totalPoints(drivers) > pointsBefore) {
       patch.driverStandingsAfter = drivers;
       if (teams.length) patch.teamStandingsAfter = teams;
     }
@@ -218,7 +208,12 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail, st
   return Object.keys(patch).length ? { ...stored, ...patch } : null;
 }
 
-async function fetchFinishedRaceResults(season: number, race: Race, getRoster: () => Promise<Driver[]>): Promise<RaceResult[]> {
+async function fetchFinishedRaceResults(
+  season: number,
+  race: Race,
+  sessionKey: number | undefined,
+  getRoster: () => Promise<Driver[]>
+): Promise<RaceResult[]> {
   const label = (source: string) => `${season}/${race.round} race ${source}`;
   const { results } = await firstNonEmpty<RaceResult>([
     ["jolpica", async () => ensureOrder(await jolpicaFetchRaceResults(season, race.round), label("jolpica"), renumberByPosition)],
@@ -229,6 +224,13 @@ async function fetchFinishedRaceResults(season: number, race: Race, getRoster: (
         const scraped = normalizeScrapedResults(await scrapeF1RaceResults(season, race.name, roster), roster);
         return ensureOrder(scraped, label("mscom"), renumberByPosition);
       },
+    ],
+    [
+      "openf1",
+      sessionKey
+        ? async () =>
+            ensureOrder(await fetchOpenF1RaceResults(sessionKey, driverIdByCode(await getRoster())), label("openf1"), renumberByPosition)
+        : null,
     ],
   ]);
   return results;
@@ -330,9 +332,7 @@ export async function syncRaceDetails(
           !missingStintsData &&
           !missingSprintResults
         ) {
-          // Right after a race Jolpica still answers with the standings from the round before.
-          const standingsStale = pointsBefore > 0 && totalPoints(rawDetail.driverStandingsAfter) <= pointsBefore;
-          const refilled = await refillLateData(season, race, rawDetail, standingsStale);
+          const refilled = await refillLateData(season, race, rawDetail, pointsBefore);
           if (refilled) {
             await setCachedRaceDetail(slug, season, race.round, refilled);
             rawDetail = refilled;
@@ -340,30 +340,27 @@ export async function syncRaceDetails(
           }
           pointsBefore = Math.max(pointsBefore, totalPoints(rawDetail.driverStandingsAfter));
 
-          // Practice driver ids are derived from race.results by car number and
-          // written once; if race.results ids were later corrected, re-derive.
-          const numberToDriverId = buildNumberToDriverIdMap([
+          // Practice drivers are derived from race.results by car number and
+          // written once; if race.results were later corrected, re-derive.
+          const byNumber = driversByNumber([
             ...(race.results ?? []),
             ...(rawDetail.sprintResults ?? []),
           ]);
-          if (numberToDriverId.size > 0) {
+          if (byNumber.size > 0) {
             const cur1 = rawDetail.practice1Results ?? [];
             const cur2 = rawDetail.practice2Results ?? [];
             const cur3 = rawDetail.practice3Results ?? [];
-            const p1 = reconcilePracticeDriverIds(cur1, numberToDriverId);
-            const p2 = reconcilePracticeDriverIds(cur2, numberToDriverId);
-            const p3 = reconcilePracticeDriverIds(cur3, numberToDriverId);
-            if (p1 !== cur1 || p2 !== cur2 || p3 !== cur3) {
-              await setCachedRaceDetail(slug, season, race.round, {
-                ...rawDetail,
-                practice1Results: p1,
-                practice2Results: p2,
-                practice3Results: p3,
-              });
+            const p1 = reconcilePracticeDrivers(cur1, byNumber);
+            const p2 = reconcilePracticeDrivers(cur2, byNumber);
+            const p3 = reconcilePracticeDrivers(cur3, byNumber);
+            const curSq = rawDetail.sprintQualiResults;
+            const sq = curSq?.some((r) => r.driverName !== properName(r.driverName))
+              ? curSq.map((r) => ({ ...r, driverName: race.results?.find((x) => x.driverId === r.driverId)?.driverName ?? properName(r.driverName) }))
+              : curSq;
+            if (p1 !== cur1 || p2 !== cur2 || p3 !== cur3 || sq !== curSq) {
+              rawDetail = { ...rawDetail, practice1Results: p1, practice2Results: p2, practice3Results: p3, sprintQualiResults: sq };
+              await setCachedRaceDetail(slug, season, race.round, rawDetail);
               synced++;
-              rawDetail.practice1Results = p1;
-              rawDetail.practice2Results = p2;
-              rawDetail.practice3Results = p3;
             }
           }
 
@@ -460,7 +457,7 @@ export async function syncActiveSessionData(
 
   if (!activeSessions.length) return false;
 
-  const numberToDriverId = buildNumberToDriverIdMap([
+  const byNumber = driversByNumber([
     ...(race.results ?? []),
     ...(existing.sprintResults ?? []),
   ]);
@@ -487,10 +484,10 @@ export async function syncActiveSessionData(
         const { results: raw, source, succeeded } = await firstNonEmpty(
           practiceSources(type, sessionKey, season, race.name, getRoster)
         );
-        const results = attachDriverIds(raw, numberToDriverId);
+        const results = reconcilePracticeDrivers(raw, byNumber);
         // "Fetched" is the OpenF1 retry flag (see race-detail-merge); completion is separate.
         const fetched = succeeded.includes("openf1");
-        const complete = isSessionComplete("practice", source, results);
+        const complete = elapsed >= 50 * 60 * 1000 && isSessionComplete("practice", source, results);
         if (!fetched && !results.length) continue;
         if (type === "practice1") { if (results.length) updated.practice1Results = results; if (fetched) updated.practice1Fetched = true; if (complete) updated.practice1Complete = true; }
         if (type === "practice2") { if (results.length) updated.practice2Results = results; if (fetched) updated.practice2Fetched = true; if (complete) updated.practice2Complete = true; }
@@ -504,10 +501,10 @@ export async function syncActiveSessionData(
           qualifyingSources(type, sessionKeyMap.get(type), season, race.round, race.name, getRoster)
         );
         const q3Count = results.filter((r) => r.q3).length;
-        const complete = isSessionComplete(type, source, results);
+        const complete = elapsed >= 40 * 60 * 1000 && isSessionComplete(type, source, results);
         if (results.length > 0) {
           if (type === "qualifying") { updated.qualifyingResults = results; if (complete) updated.qualifyingComplete = true; if (isReadyToAnnounce("qualifying", results, elapsed)) updated.qualifyingReady = true; }
-          else { updated.sprintQualiResults = results; if (complete) updated.sprintQualiComplete = true; }
+          else { updated.sprintQualiResults = results; if (complete) updated.sprintQualiComplete = true; if (isReadyToAnnounce("sprintQuali", results, elapsed)) updated.sprintQualiReady = true; }
           changed = true;
         }
         console.log(`[cron] session sync: ${slug} R${race.round} ${type} via ${source ?? "none"} (Q3 drivers: ${q3Count})`);
@@ -553,7 +550,11 @@ export async function syncActiveSessionData(
 
       if (type === "race") {
         if ((race.results?.length ?? 0) < 18 && elapsed >= 60 * 60 * 1000) {
-          const results = await fetchFinishedRaceResults(season, race, getRoster);
+          // A failing results source must not keep the live stints and race control below from being stored.
+          const results = await fetchFinishedRaceResults(season, race, sessionKeyMap.get("race"), getRoster).catch((err): RaceResult[] => {
+            logError({ source: "race-detail/finished-race-results", severity: "warning", message: `${slug} R${race.round}: ${err instanceof Error ? err.message : String(err)}` });
+            return [];
+          });
           if (results.length > (race.results?.length ?? 0) && isReadyToAnnounce("race", results, elapsed)) {
             race = { ...race, results };
             await setCachedSchedule(slug, season, [race]);
@@ -780,8 +781,9 @@ async function fetchF1RaceDetail(
   const practiceFetched = (r: typeof fp1Result) => r.status === "fulfilled" && r.value.succeeded.includes("openf1");
 
   const pitStops = pitStopsResult.status === "fulfilled" ? pitStopsResult.value : [];
-  const driverStandingsAfter =
-    driverStandingsResult.status === "fulfilled" ? driverStandingsResult.value : [];
+  const pointsBefore = isCompleted ? totalPoints((await getRaceDetailRaw("f1", season, round - 1))?.driverStandingsAfter) : 0;
+  const fetchedStandings = driverStandingsResult.status === "fulfilled" ? driverStandingsResult.value : [];
+  const standingsUpdated = totalPoints(fetchedStandings) > pointsBefore;
 
   const driverNameMap = new Map(
     (race.results ?? []).map((r) => [r.driverId, r.driverName])
@@ -816,7 +818,7 @@ async function fetchF1RaceDetail(
   const q3Count = qualifyingResults.filter((r) => r.q3).length;
 
   const sprintResultsForMap = sprintResult.status === "fulfilled" ? sprintResult.value : [];
-  const numberToDriverId = buildNumberToDriverIdMap([
+  const byNumber = driversByNumber([
     ...(race.results ?? []),
     ...sprintResultsForMap,
   ]);
@@ -826,9 +828,9 @@ async function fetchF1RaceDetail(
     tireStints: stintsResult.status === "fulfilled" ? stintsResult.value.results : [],
     raceControl,
     raceControlTr: [],
-    driverStandingsAfter,
+    driverStandingsAfter: standingsUpdated ? fetchedStandings : [],
     teamStandingsAfter:
-      teamStandingsResult.status === "fulfilled" ? teamStandingsResult.value : [],
+      standingsUpdated && teamStandingsResult.status === "fulfilled" ? teamStandingsResult.value : [],
     weather: weatherResult.status === "fulfilled" ? weatherResult.value : [],
     qualifyingResults,
     qualifyingComplete: q3Count >= 9 ? true : undefined,
@@ -836,9 +838,9 @@ async function fetchF1RaceDetail(
       sprintResult.status === "fulfilled" ? sprintResult.value : [],
     sprintComplete:
       sprintResult.status === "fulfilled" && sprintResult.value.length >= 18 ? true : undefined,
-    practice1Results: attachDriverIds(practiceResults(fp1Result), numberToDriverId),
-    practice2Results: attachDriverIds(practiceResults(fp2Result), numberToDriverId),
-    practice3Results: attachDriverIds(practiceResults(fp3Result), numberToDriverId),
+    practice1Results: reconcilePracticeDrivers(practiceResults(fp1Result), byNumber),
+    practice2Results: reconcilePracticeDrivers(practiceResults(fp2Result), byNumber),
+    practice3Results: reconcilePracticeDrivers(practiceResults(fp3Result), byNumber),
     // *Fetched is true only when the OpenF1 call actually ran; an empty result
     // then means "no data", a rejection means "failed" (see race-detail-merge).
     practice1Fetched: practiceFetched(fp1Result),

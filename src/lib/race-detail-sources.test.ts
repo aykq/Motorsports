@@ -26,6 +26,7 @@ const m = vi.hoisted(() => {
       fetchOpenF1PracticeResults: source(),
       fetchOpenF1QualifyingResults: source(),
       fetchOpenF1SprintResults: source(),
+      fetchOpenF1RaceResults: source(),
       fetchLatestOpenF1Drivers: source(),
       fetchOpenF1Meetings: source(),
       fetchOpenF1Sessions: source(),
@@ -383,6 +384,32 @@ describe("syncActiveSessionData race session", () => {
     expect(storedRace("f1", 1)?.results).toHaveLength(20);
   });
 
+  it("takes the finished race from OpenF1 when motorsport.com fails, or keeps the live data when that fails too", async () => {
+    const race = completedRace({ date: at(-2 * HOUR), sessions: [{ type: "race", date: at(-2 * HOUR) }] });
+    await seedRace("f1", race);
+    m.mscom.scrapeF1RaceResults.mockRejectedValue(new Error("503"));
+    m.openf1.fetchOpenF1RaceResults.mockRejectedValueOnce(new Error("500")).mockResolvedValue(rows(20));
+    m.openf1.fetchOpenF1RaceControl.mockResolvedValue([{ message: "SAFETY CAR" }]);
+
+    await sync(race);
+    expect(storedDetail(1)?.raceControl).toHaveLength(1);
+    expect(storedRace("f1", 1)?.results).toBeUndefined();
+
+    await sync(race);
+    expect(storedRace("f1", 1)?.results).toHaveLength(20);
+  });
+
+  it("does not store standings that Jolpica has not updated since the round before", async () => {
+    const standing = (points: number) => [{ position: 1, points, wins: 1 }];
+    await seedDetail(1, emptyDetail({ driverStandingsAfter: standing(25) }));
+    m.jolpica.jolpicaFetchRoundDriverStandings.mockResolvedValue(standing(25));
+    m.jolpica.jolpicaFetchRoundTeamStandings.mockResolvedValue(standing(25));
+
+    await sync({ ...raceDay(20), round: 2 });
+
+    expect(storedDetail(2)).toMatchObject({ raceDataComplete: true, driverStandingsAfter: [], teamStandingsAfter: [] });
+  });
+
   it("does not look for race results in the first hour", async () => {
     await sync(completedRace({ date: at(-59 * 60_000), sessions: [{ type: "race", date: at(-59 * 60_000) }] }));
 
@@ -396,6 +423,30 @@ describe("syncActiveSessionData race session", () => {
 
     expect(storedDetail(1)?.qualifyingReady).toBe(true);
     expect(storedDetail(1)?.qualifyingComplete).toBeUndefined();
+  });
+
+  it("announces sprint qualifying from OpenF1 although fewer than nine drivers set a final time", async () => {
+    m.mscom.scrapeF1QualifyingResults.mockRejectedValue(new Error("503"));
+    m.openf1.findOpenF1AllSessionKeys.mockResolvedValue(new Map([["sprintQuali", 5]]));
+    m.openf1.fetchOpenF1QualifyingResults.mockResolvedValue(rows(20).map((r, i) => ({ ...r, q3: i < 8 ? "1:19.000" : undefined })));
+
+    await settle(syncActiveSessionData("f1", 2026, completedRace({ status: "upcoming", date: at(DAY), sessions: [{ type: "sprintQuali", date: at(-HOUR) }] })));
+
+    expect(storedDetail(1)).toMatchObject({ sprintQualiReady: true });
+    expect(storedDetail(1)?.sprintQualiComplete).toBeUndefined();
+  });
+
+  it("does not take a table published while the cars still run as the result", async () => {
+    m.mscom.scrapeF1PracticeResults.mockResolvedValue(rows(20));
+    m.mscom.scrapeF1QualifyingResults.mockResolvedValue(rows(20).map((r) => ({ ...r, q3: "1:19.000" })));
+    const date = at(-20 * 60_000);
+
+    await settle(syncActiveSessionData("f1", 2026, completedRace({ status: "upcoming", date: at(DAY), sessions: [{ type: "practice1", date }, { type: "sprintQuali", date }] })));
+
+    expect(storedDetail(1)?.practice1Results).toHaveLength(20);
+    expect(storedDetail(1)?.practice1Complete).toBeUndefined();
+    expect(storedDetail(1)?.sprintQualiComplete).toBeUndefined();
+    expect(storedDetail(1)?.sprintQualiReady).toBeUndefined();
   });
 
   it("stores live stints and race control", async () => {
@@ -460,6 +511,11 @@ describe("session-sync race control catch-up", () => {
 });
 
 describe("F1 race results from two sources", () => {
+  it("ignores a race table published in the first hour", async () => {
+    const date = at(-20 * 60_000);
+    expect((await schedule(completedRace({ date, status: "live", sessions: [{ type: "race", date }] }))).results).toBeUndefined();
+  });
+
   const schedule = async (race: Race, jolpica: RaceResult[] = []) => {
     m.jolpica.jolpicaFetchSchedule.mockResolvedValue([race]);
     m.jolpica.jolpicaFetchResults.mockResolvedValue(new Map(jolpica.length ? [[race.round, jolpica]] : []));
