@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 
 import { OpenF1NoDataError } from "@/lib/adapters/f1/openf1";
-import { firstNonEmpty, isSessionComplete } from "./source-chain";
+import { firstNonEmpty, isReadyToAnnounce, isSessionComplete } from "./source-chain";
 
 const practice = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ position: i + 1, driverName: `D${i}`, lapTime: "1:17.600" }));
@@ -31,6 +31,28 @@ describe("isSessionComplete", () => {
     expect(isSessionComplete("sprintQuali", "openf1", quali(22, 8))).toBe(false);
     expect(isSessionComplete("sprintQuali", "openf1", quali(22, 10))).toBe(true);
     expect(isSessionComplete("sprintQuali", null, [])).toBe(false);
+  });
+});
+
+describe("isReadyToAnnounce", () => {
+  const MINUTE = 60_000;
+
+  it.each([
+    ["full table after the session", 22, 10, 60, true],
+    ["Q3 not run yet", 22, 0, 60, false],
+    ["table published during the session", 22, 10, 50, false],
+    ["too few drivers", 14, 10, 60, false],
+  ])("qualifying: %s", (_label, n, withQ3, minutes, expected) => {
+    expect(isReadyToAnnounce("qualifying", quali(n, withQ3), minutes * MINUTE)).toBe(expected);
+  });
+
+  it("sprint and race need a full table and a plausible duration", () => {
+    const rows = quali(20, 0);
+
+    expect(isReadyToAnnounce("sprint", rows, 24 * MINUTE)).toBe(false);
+    expect(isReadyToAnnounce("sprint", rows, 26 * MINUTE)).toBe(true);
+    expect(isReadyToAnnounce("race", rows, 59 * MINUTE)).toBe(false);
+    expect(isReadyToAnnounce("race", rows, 61 * MINUTE)).toBe(true);
   });
 });
 

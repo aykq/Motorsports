@@ -1,4 +1,4 @@
-import type { PracticeDriverResult, QualifyingDriverResult } from "@/types/series";
+import type { PracticeDriverResult, QualifyingDriverResult, RaceResult } from "@/types/series";
 import { OpenF1NoDataError } from "@/lib/adapters/f1/openf1";
 
 export type ResultSource = "jolpica" | "openf1" | "mscom";
@@ -22,6 +22,20 @@ export async function firstNonEmpty<T>(
   }
   if (failure !== null) throw failure;
   return { results: [], source: null, succeeded };
+}
+
+const MINUTE_MS = 60 * 1000;
+
+// The elapsed floor keeps a table that is published mid-session from being announced as the result.
+export function isReadyToAnnounce(
+  session: "qualifying" | "sprint" | "race",
+  results: ReadonlyArray<QualifyingDriverResult | RaceResult>,
+  elapsedMs: number
+): boolean {
+  if (results.length < 15) return false;
+  if (session === "sprint") return elapsedMs >= 25 * MINUTE_MS;
+  if (session === "race") return elapsedMs >= 60 * MINUTE_MS;
+  return elapsedMs >= 55 * MINUTE_MS && results.filter((r) => "q3" in r && r.q3).length >= 5;
 }
 
 export type CompletableSession = "practice" | "qualifying" | "sprintQuali";

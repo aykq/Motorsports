@@ -90,7 +90,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   const data = event.data?.json() ?? {};
-  const { title = "Motorsports Hub", body = "", url = "/" } = data;
+  const { title = "Motorsports Hub", body = "", url = "/", tag } = data;
 
   event.waitUntil(
     self.registration.showNotification(title, {
@@ -99,6 +99,8 @@ self.addEventListener("push", (event) => {
       badge: "/icons/icon-72x72.png",
       data: { url },
       vibrate: [200, 100, 200],
+      // renotify without a tag throws and nothing is shown.
+      ...(tag ? { tag, renotify: true } : {}),
     })
   );
 });

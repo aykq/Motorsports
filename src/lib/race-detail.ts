@@ -1,12 +1,13 @@
 import { cache } from "react";
 import type { Driver, Race, RaceDetail, RaceResult, PracticeDriverResult, QualifyingDriverResult, TireStint } from "@/types/series";
-import { getCachedDrivers, getCachedSchedule, getRaceDetailRaw, setCachedRaceDetail } from "@/lib/cache";
+import { getCachedDrivers, getCachedSchedule, getRaceDetailRaw, setCachedRaceDetail, setCachedSchedule } from "@/lib/cache";
 import { mergeFetchedRaceDetail, reconcilePracticeDriverIds } from "@/lib/race-detail-merge";
 import {
   jolpicaFetchPitStops,
   jolpicaFetchRoundDriverStandings,
   jolpicaFetchRoundTeamStandings,
   jolpicaFetchQualifyingResults,
+  jolpicaFetchRaceResults,
   jolpicaFetchSprintResults,
 } from "@/lib/adapters/f1/jolpica";
 import {
@@ -21,14 +22,16 @@ import {
 import {
   scrapeF1PracticeResults,
   scrapeF1QualifyingResults,
+  scrapeF1RaceResults,
   scrapeF1RaceStints,
   scrapeF1SprintResults,
 } from "@/lib/adapters/f1/motorsport-com-scraper";
+import { normalizeScrapedResults } from "@/lib/adapters/f1/normalize-scraped-results";
 import { fetchRaceWeather } from "@/lib/weather";
 import { translateRaceControlMessages } from "@/lib/gemini";
 import { logError } from "@/lib/error-log";
 import { ensureOrder, hasConsistentPositions, rankByLapTime, rankByTimes, renumberByPosition } from "@/lib/adapters/f1/session-order";
-import { firstNonEmpty, isSessionComplete, type ResultSource, type SourceStep } from "@/lib/source-chain";
+import { firstNonEmpty, isReadyToAnnounce, isSessionComplete, type ResultSource, type SourceStep } from "@/lib/source-chain";
 
 // Bir session'ın burada ne kadar süre "aktif" sayılıp yeniden denendiğini belirler.
 // notify-sessions.ts'teki RESULTS_WINDOW ile eşit veya daha geniş olmalı — daha dar
@@ -208,6 +211,23 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail): P
   }
 
   return Object.keys(patch).length ? { ...stored, ...patch } : null;
+}
+
+// Without this the results only reach the race page with the next half-hourly sync.
+async function fetchFinishedRaceResults(season: number, race: Race, getRoster: () => Promise<Driver[]>): Promise<RaceResult[]> {
+  const label = (source: string) => `${season}/${race.round} race ${source}`;
+  const { results } = await firstNonEmpty<RaceResult>([
+    ["jolpica", async () => ensureOrder(await jolpicaFetchRaceResults(season, race.round), label("jolpica"), renumberByPosition)],
+    [
+      "mscom",
+      async () => {
+        const roster = await getRoster();
+        const scraped = normalizeScrapedResults(await scrapeF1RaceResults(season, race.name, roster), roster);
+        return ensureOrder(scraped, label("mscom"), renumberByPosition);
+      },
+    ],
+  ]);
+  return results;
 }
 
 function driverIdByCode(drivers: Driver[]): Map<string, string> {
@@ -440,6 +460,7 @@ export async function syncActiveSessionData(
 
   for (const session of activeSessions) {
     const type = session.type;
+    const elapsed = now - new Date(session.date).getTime();
     try {
       if (type === "practice1" || type === "practice2" || type === "practice3") {
         const sessionKey = sessionKeyMap.get(type);
@@ -465,7 +486,7 @@ export async function syncActiveSessionData(
         const q3Count = results.filter((r) => r.q3).length;
         const complete = isSessionComplete(type, source, results);
         if (results.length > 0) {
-          if (type === "qualifying") { updated.qualifyingResults = results; if (complete) updated.qualifyingComplete = true; }
+          if (type === "qualifying") { updated.qualifyingResults = results; if (complete) updated.qualifyingComplete = true; if (isReadyToAnnounce("qualifying", results, elapsed)) updated.qualifyingReady = true; }
           else { updated.sprintQualiResults = results; if (complete) updated.sprintQualiComplete = true; }
           changed = true;
         }
@@ -482,6 +503,7 @@ export async function syncActiveSessionData(
         } else if (sprintResults.length > 0 && !updated.sprintComplete) {
           updated.sprintResults = sprintResults;
         }
+        if (isReadyToAnnounce("sprint", sprintResults, elapsed)) updated.sprintReady = true;
         // Also pull live OpenF1 data while sprint is ongoing
         if (!updated.sprintComplete) {
           const sessionKey = sessionKeyMap.get("sprint");
@@ -510,6 +532,13 @@ export async function syncActiveSessionData(
       }
 
       if (type === "race") {
+        if ((race.results?.length ?? 0) < 18 && elapsed >= 60 * 60 * 1000) {
+          const results = await fetchFinishedRaceResults(season, race, getRoster);
+          if (results.length > (race.results?.length ?? 0) && isReadyToAnnounce("race", results, elapsed)) {
+            race = { ...race, results };
+            await setCachedSchedule(slug, season, [race]);
+          }
+        }
         if (race.results && race.results.length >= 18) {
           const fresh = await fetchF1RaceDetail(season, race.round, race, true);
           const existingTr = updated.raceControlTr ?? [];

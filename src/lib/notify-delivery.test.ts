@@ -3,14 +3,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const m = vi.hoisted(() => ({
   send: vi.fn(),
-  isMScomF1RaceFinished: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("@/db", () => import("@/test/fake-db"));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock("web-push", () => ({ default: { setVapidDetails: vi.fn(), sendNotification: m.send } }));
-vi.mock("@/lib/adapters/f1/motorsport-com-scraper", () => ({ isMScomF1RaceFinished: m.isMScomF1RaceFinished }));
 vi.mock("@/lib/error-log", () => ({ logError: m.logError }));
 
 import { db, failTable, healTable, resetDb, tableRows } from "@/test/fake-db";
@@ -19,6 +17,8 @@ import { cachedRaces, notificationLog, pushSubscriptions, sentNotifications } fr
 import { getCancelledRaceOverrides } from "@/lib/adapters/f1/cancelled-races";
 import { notifySessions } from "./notify-sessions";
 import type { Race, RaceSession } from "@/types/series";
+
+const finishers = Array.from({ length: 20 }, (_, i) => ({ position: i + 1 })) as never;
 
 const payloads = () => m.send.mock.calls.map((c) => JSON.parse(c[1] as string) as { title: string; body: string; url: string });
 
@@ -32,7 +32,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   m.send.mockReset().mockResolvedValue({});
-  m.isMScomF1RaceFinished.mockReset().mockResolvedValue(false);
   await subscribe("https://push.example/a", ["f1", "motogp", "wec", "gt3"], {
     motogp: ["practice1", "qualifying", "sprint", "race"],
   });
@@ -82,6 +81,16 @@ describe("pre-session notification windows", () => {
     expect(m.send).toHaveBeenCalledTimes(1);
   });
 
+  it("names the real minutes left and expires at the session start", async () => {
+    await seedRace("f1", raceWith("race", 19 * MINUTE));
+
+    await notifySessions();
+
+    expect(payloads()[0]).toMatchObject({ title: expect.stringContaining("19 dakika sonra"), tag: "f1-2026-1-race" });
+    expect(payloads()[0]).not.toHaveProperty("ttl");
+    expect(m.send.mock.calls[0][2]).toMatchObject({ TTL: 19 * 60 });
+  });
+
   it("sends the three stages of one session separately", async () => {
     await seedRace("f1", raceWith("race", 60 * MINUTE));
 
@@ -113,12 +122,13 @@ describe("results notifications", () => {
 
   const results = async () => (await notifySessions()).sent.filter((s) => s.endsWith("results"));
 
-  it("waits for the F1 race to be reported finished and links to the race page", async () => {
+  it("waits until the F1 race results are stored and links to the race page", async () => {
     await seedRace("f1", raceWith("race", -2 * HOUR, { round: 7 }));
 
     expect(await results()).toEqual([]);
 
-    m.isMScomF1RaceFinished.mockResolvedValue(true);
+    resetRaces();
+    await seedRace("f1", raceWith("race", -2 * HOUR, { round: 7, results: finishers }));
     expect(await results()).toEqual(["[f1 R7 race] results"]);
     expect(payloads().at(-1)?.url).toBe("/f1/races/7?year=2026");
   });
@@ -128,6 +138,14 @@ describe("results notifications", () => {
     await seedDetail(1, emptyDetail({ qualifyingComplete: true }));
 
     expect(await results()).toEqual(["[f1 R1 qualifying] results"]);
+  });
+
+  it.each(["qualifyingReady", "sprintReady"] as const)("announces F1 results on %s hours before the official source", async (flag) => {
+    const type = flag === "sprintReady" ? "sprint" : "qualifying";
+    await seedRace("f1", raceWith(type, -5 * HOUR));
+    await seedDetail(1, emptyDetail({ [flag]: true }));
+
+    expect(await results()).toEqual([`[f1 R1 ${type}] results`]);
   });
 
   it("sends results once when two cron runs overlap", async () => {
@@ -147,9 +165,8 @@ describe("results notifications", () => {
     expect(m.send).toHaveBeenCalledTimes(2);
   });
 
-  it("never announces results before the session starts, even if the scraper says finished", async () => {
-    m.isMScomF1RaceFinished.mockResolvedValue(true);
-    await seedRace("f1", raceWith("race", 30 * MINUTE));
+  it("never announces results before the session starts, even if results are stored", async () => {
+    await seedRace("f1", raceWith("race", 30 * MINUTE, { results: finishers }));
 
     expect(await results()).toEqual([]);
   });

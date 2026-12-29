@@ -2,7 +2,6 @@ import { eq, and, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { sentNotifications } from "@/db/schema";
 import { deliverPush, type PushDelivery, type PushPayload } from "@/lib/push";
-import { isMScomF1RaceFinished } from "@/lib/adapters/f1/motorsport-com-scraper";
 import { getSeriesConfig } from "@/lib/series-config";
 import { recomputeRaceStatus, getRaceDetailRaw } from "@/lib/cache";
 import { getShowNonF1Series } from "@/lib/app-settings";
@@ -16,13 +15,13 @@ const STATUS_DRIVEN_SERIES = new Set(["motogp", "moto2", "moto3", "wec"]);
 // writes them into the same cached RaceDetail the results pages read. Re-deriving
 // readiness here from raw OpenF1/Jolpica calls would just duplicate that logic with a
 // second, divergent definition of "complete" — reading the flag keeps one source of truth.
-const F1_RESULTS_COMPLETE_FLAG: Partial<Record<string, keyof RaceDetail>> = {
-  practice1: "practice1Complete",
-  practice2: "practice2Complete",
-  practice3: "practice3Complete",
-  qualifying: "qualifyingComplete",
-  sprintQuali: "sprintQualiComplete",
-  sprint: "sprintComplete",
+const F1_RESULTS_FLAGS: Partial<Record<string, ReadonlyArray<keyof RaceDetail>>> = {
+  practice1: ["practice1Complete"],
+  practice2: ["practice2Complete"],
+  practice3: ["practice3Complete"],
+  qualifying: ["qualifyingComplete", "qualifyingReady"],
+  sprintQuali: ["sprintQualiComplete"],
+  sprint: ["sprintComplete", "sprintReady"],
 };
 
 /** Exported for testing. */
@@ -31,22 +30,23 @@ export async function isF1SessionResultsReady(
   season: number,
   round: number,
   sessionType: string,
-  raceName: string
+  raceResults: Race["results"]
 ): Promise<boolean> {
-  if (sessionType === "race") return isMScomF1RaceFinished(season, raceName);
-  const flagKey = F1_RESULTS_COMPLETE_FLAG[sessionType];
-  if (!flagKey) return false;
+  // The stored results, so the page behind the notification already shows them.
+  if (sessionType === "race") return (raceResults?.length ?? 0) >= 15;
+  const flags = F1_RESULTS_FLAGS[sessionType];
+  if (!flags) return false;
   const detail = await getRaceDetailRaw(seriesSlug, season, round);
-  return Boolean(detail?.[flagKey]);
+  return flags.some((flag) => Boolean(detail?.[flag]));
 }
 
 const RESULTS_WINDOW: Record<string, number> = {
-  practice1:    3 * 60 * 60 * 1000,
-  practice2:    3 * 60 * 60 * 1000,
-  practice3:    3 * 60 * 60 * 1000,
+  practice1:   12 * 60 * 60 * 1000,
+  practice2:   12 * 60 * 60 * 1000,
+  practice3:   12 * 60 * 60 * 1000,
   qualifying:  12 * 60 * 60 * 1000,
-  sprintQuali:  2 * 60 * 60 * 1000,
-  sprint:       2 * 60 * 60 * 1000,
+  sprintQuali: 12 * 60 * 60 * 1000,
+  sprint:      12 * 60 * 60 * 1000,
   race:        32 * 60 * 60 * 1000,
 };
 
@@ -59,6 +59,9 @@ const NON_RACE_RESULTS_DELAY_MS: Record<string, number> = {
   sprintQuali: 45 * 60 * 1000,
   sprint:      75 * 60 * 1000,
 };
+
+const RESULTS_TTL_S = 12 * 60 * 60;
+const START_TTL_S = 30 * 60;
 
 const SESSION_LABELS: Record<string, string> = {
   practice1: "1. Antrenman",
@@ -214,6 +217,9 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
       const tag   = `[${row.seriesSlug} R${race.round} ${session.type}]`;
       const seriesName = getSeriesConfig(row.seriesSlug)?.shortName ?? row.seriesSlug.toUpperCase();
 
+      const minutesLeft = Math.max(1, Math.round((sessionTime - now) / 60_000));
+      const pushTag = `${row.seriesSlug}-${row.season}-${race.round}-${session.type}`;
+
       const target = {
         seriesSlug: row.seriesSlug,
         season: row.season,
@@ -233,13 +239,15 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
 
           const title =
             notifType === "pre_1h"  ? `${icon} ${label} 1 saat sonra başlıyor` :
-            notifType === "pre_15m" ? `${icon} ${label} 15 dakika sonra başlıyor` :
+            notifType === "pre_15m" ? `${icon} ${label} ${minutesLeft} dakika sonra başlıyor` :
                                       `${icon} ${label} başladı!`;
 
           report(`${tag} ${notifType}`, state.sent, await dispatch(notif, state, {
             title,
             body: `${seriesName} · ${race.name} — ${race.circuitName}`,
             url: `/${row.seriesSlug}`,
+            tag: pushTag,
+            ttl: notifType === "start" ? START_TTL_S : minutesLeft * 60,
           }));
         } catch (err) {
           newFailures++;
@@ -265,7 +273,7 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
           // already announced, only failed deliveries are left
         } else if (row.seriesSlug === "f1") {
           resultsReady = await isF1SessionResultsReady(
-            row.seriesSlug, row.season, race.round, session.type, race.name
+            row.seriesSlug, row.season, race.round, session.type, race.results
           );
         } else {
           if (session.type === "race") {
@@ -292,6 +300,8 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
           title: `${icon} ${label} Sonuçları Açıklandı`,
           body: `${seriesName} · ${race.name} — ${race.circuitName}`,
           url: `/${row.seriesSlug}/races/${race.round}?year=${row.season}`,
+          tag: pushTag,
+          ttl: RESULTS_TTL_S,
         }));
       } catch (err) {
         newFailures++;
