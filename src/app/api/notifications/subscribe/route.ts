@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { requireApprovedUser } from "@/lib/admin-guard";
 import { db } from "@/db";
 import { pushSubscriptions } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -46,9 +47,8 @@ const subscribeSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.status !== "approved") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const userId = await requireApprovedUser();
+  if (!userId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const parsed = subscribeSchema.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
@@ -58,14 +58,14 @@ export async function POST(request: Request) {
   const existing = await db.query.pushSubscriptions.findFirst({
     where: eq(pushSubscriptions.endpoint, endpoint),
   });
-  if (existing && existing.userId !== session.user.id) {
+  if (existing && existing.userId !== userId) {
     return NextResponse.json({ error: "Conflict" }, { status: 409 });
   }
 
   await db
     .insert(pushSubscriptions)
     .values({
-      userId: session.user.id,
+      userId,
       endpoint,
       keys,
       seriesEnabled,
@@ -105,8 +105,8 @@ const updateSchema = z.object({
 });
 
 export async function PATCH(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await requireApprovedUser();
+  if (!userId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const parsed = updateSchema.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
@@ -122,7 +122,7 @@ export async function PATCH(request: Request) {
     .set(updateData)
     .where(
       and(
-        eq(pushSubscriptions.userId, session.user.id),
+        eq(pushSubscriptions.userId, userId),
         eq(pushSubscriptions.endpoint, endpoint)
       )
     );
