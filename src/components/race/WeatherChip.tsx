@@ -32,7 +32,9 @@ function WeatherIcon({ rainfall, wmoCode, sizeClass }: { rainfall: boolean; wmoC
 }
 
 const HEADERS = { "User-Agent": "MotorsportsHub/1.0 (personal project)" };
-const FOUR_DAYS_MS = 4 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FOUR_DAYS_MS = 4 * DAY_MS;
+const FORECAST_RANGE_MS = 15 * DAY_MS;
 
 async function fetchFromOpenF1(raceDate: string): Promise<WeatherState | null> {
   try {
@@ -83,6 +85,7 @@ export function WeatherChip({ raceDate, lat, lng }: WeatherChipProps) {
   const [weather, setWeather] = useState<WeatherState | null>(null);
 
   useEffect(() => {
+    if (new Date(raceDate).getTime() - Date.now() > FORECAST_RANGE_MS) return;
     let cancelled = false;
 
     async function load() {

@@ -16,6 +16,9 @@ export function formatRaceWeekend(race: Race, locale: string): string {
   const mo = (d: Date) => d.toLocaleDateString(dateLocale, { month: "short", timeZone: tz });
   const day = (d: Date) => d.toLocaleDateString(dateLocale, { day: "numeric", timeZone: tz });
   const ym = (d: Date) => d.toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", timeZone: tz });
+  if (locale === "tr") {
+    return ym(first) === ym(last) ? `${day(first)} – ${day(last)} ${mo(last)}` : `${day(first)} ${mo(first)} – ${day(last)} ${mo(last)}`;
+  }
   if (ym(first) === ym(last)) {
     return `${mo(first)} ${day(first)} – ${day(last)}`;
   }

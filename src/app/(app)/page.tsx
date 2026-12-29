@@ -6,6 +6,7 @@ import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
 import { getScheduleSeason, getStandingsSeason } from "@/lib/season";
 import { getNextRace, getLastCompletedRace, getTopDriversWithPoints } from "@/lib/home-hub";
 import { formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
+import { HomeRaceCard } from "@/components/calendar/HomeRaceCard";
 import { SeriesHubWidgets } from "@/components/calendar/SeriesHubWidgets";
 import { CalendarClient } from "@/components/calendar/CalendarClient";
 import { getTranslations, getLocale } from "next-intl/server";
@@ -104,8 +105,11 @@ export default async function CalendarPage() {
 
     const { circuitPhotoUrl, circuitCoords } = getCircuitPresentation(series.slug, nextRace);
 
+    const homeRace = seriesRaces.find((r) => r.circuitId === "istanbul" && r.status === "upcoming" && r !== nextRace);
+
     seriesHub = (
       <SeriesHubWidgets
+        homeRace={homeRace && <HomeRaceCard race={homeRace} slug={series.slug} color={series.color} label={tCalendar("homeRace")} />}
         slug={series.slug}
         color={series.color}
         nextRace={nextRace}

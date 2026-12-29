@@ -40,6 +40,7 @@
     "now": "Şimdi",
     "noUpcoming": "Yaklaşan yarış bulunamadı.",
     "noData": "Bu seri için henüz veri yok.",
+    "homeRace": "Ev yarışımız",
     "lastRace": "Son Yarış",
     "posLabel": "Sıra",
     "nameLabel": "Takım",
@@ -144,6 +145,14 @@
     "nextRace": "Sıradaki"
   },
   "standingsPage": {
+    "summary": "{year} Sezon Özeti",
+    "driverChampion": "Pilotlar şampiyonu",
+    "teamChampion": "Takımlar şampiyonu",
+    "mostWins": "En çok galibiyet",
+    "mostPodiums": "En çok podyum",
+    "mostFastestLaps": "En çok en hızlı tur",
+    "differentWinners": "Farklı kazanan",
+    "winnersOfRaces": "{races} yarışta {winners} pilot",
     "title": "Puan Tablosu",
     "season": "{year} Sezonu",
     "drivers": "Sürücüler",

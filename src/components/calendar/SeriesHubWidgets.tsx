@@ -25,6 +25,7 @@ export interface SeriesHubWidgetsProps {
   slug: string;
   color: string;
   nextRace: Race | null;
+  homeRace?: React.ReactNode;
   circuitPhotoUrl: string | null;
   circuitCoords: [number, number] | null;
   lastRace: Race | null;
@@ -38,6 +39,7 @@ export function SeriesHubWidgets({
   slug,
   color,
   nextRace,
+  homeRace,
   circuitPhotoUrl,
   circuitCoords,
   lastRace,
@@ -61,6 +63,8 @@ export function SeriesHubWidgets({
           scheduleLabel={labels.schedule}
         />
       )}
+
+      {homeRace}
 
       {lastRace && (
         <LastRacePodium

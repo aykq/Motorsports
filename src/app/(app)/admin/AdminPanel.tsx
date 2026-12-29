@@ -359,7 +359,7 @@ export function AdminPanel({
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as string)}>
         <TabsList className="w-full grid grid-cols-5">
           <TabsTrigger value="users" className="flex items-center gap-1.5 text-[11px]">
-            <Users className="w-3 h-3 shrink-0" />
+            <Users className="hidden sm:block w-3 h-3 shrink-0" />
             <span>{t("tabUsers")}</span>
             {stats.pendingUsers > 0 && (
               <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-none">
@@ -368,19 +368,19 @@ export function AdminPanel({
             )}
           </TabsTrigger>
           <TabsTrigger value="sync" className="flex items-center gap-1.5 text-[11px]">
-            <RefreshCw className="w-3 h-3 shrink-0" />
+            <RefreshCw className="hidden sm:block w-3 h-3 shrink-0" />
             {t("tabSync")}
           </TabsTrigger>
           <TabsTrigger value="notifications" className="flex items-center gap-1.5 text-[11px]">
-            <Bell className="w-3 h-3 shrink-0" />
+            <Bell className="hidden sm:block w-3 h-3 shrink-0" />
             {t("tabNotifications")}
           </TabsTrigger>
           <TabsTrigger value="settings" className="flex items-center gap-1.5 text-[11px]">
-            <Settings className="w-3 h-3 shrink-0" />
+            <Settings className="hidden sm:block w-3 h-3 shrink-0" />
             {t("tabSettings")}
           </TabsTrigger>
           <TabsTrigger value="logs" className="flex items-center gap-1.5 text-[11px]">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <AlertTriangle className="hidden sm:block w-3 h-3 shrink-0" />
             <span>{t("tabLogs")}</span>
             {errorLogBadgeCount > 0 && (
               <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold text-white leading-none">

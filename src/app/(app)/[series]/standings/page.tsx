@@ -1,4 +1,6 @@
-import { getCachedStandings } from "@/lib/cache";
+import { getCachedSchedule, getCachedStandings } from "@/lib/cache";
+import { summarizeSeason } from "@/lib/season-summary";
+import { SeasonSummaryCard } from "@/components/series/SeasonSummaryCard";
 import { getSeriesConfig } from "@/lib/series-config";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SeriesSubNav } from "@/components/series/SeriesSubNav";
@@ -54,10 +56,12 @@ export default async function StandingsPage({ params, searchParams }: Props) {
   const latestSeason = await getStandingsSeason(activeCat);
   const year = parseSeason(yearParam) ?? latestSeason;
 
-  const [{ standings: driverStandings }, { standings: teamStandings }] = await Promise.all([
+  const [{ standings: driverStandings }, { standings: teamStandings }, { races }] = await Promise.all([
     getCachedStandings(activeCat, year, "driver"),
     getCachedStandings(activeCat, year, "team"),
+    getCachedSchedule(activeCat, year),
   ]);
+  const summary = summarizeSeason(races);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -90,6 +94,21 @@ export default async function StandingsPage({ params, searchParams }: Props) {
             );
           })}
         </div>
+      )}
+
+      {summary && (
+        <SeasonSummaryCard
+          title={t("summary", { year })}
+          rows={[
+            { label: t("driverChampion"), value: driverStandings[0]?.driver && `${driverStandings[0].driver.firstName} ${driverStandings[0].driver.lastName}` },
+            { label: t("teamChampion"), value: teamStandings[0]?.team?.name },
+            ...([["mostWins", summary.wins], ["mostPodiums", summary.podiums], ["mostFastestLaps", summary.fastestLaps]] as const).map(([key, top]) => ({
+              label: t(key),
+              value: top && `${top.names.join(", ")} · ${top.count}`,
+            })),
+            { label: t("differentWinners"), value: t("winnersOfRaces", { winners: summary.winners, races: summary.races }) },
+          ]}
+        />
       )}
 
       <Tabs defaultValue="driver">
