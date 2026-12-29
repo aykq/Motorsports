@@ -8,7 +8,19 @@
     "settings": "Settings",
     "admin": "Admin"
   },
+  "notificationInvite": {
+    "title": "Don't miss a session",
+    "text": "Get notified before F1 sessions and when results are in.",
+    "enable": "Turn on notifications",
+    "dismiss": "Not now",
+    "enabled": "Notifications are on.",
+    "settings": "Choose the sessions",
+    "failed": "Notifications could not be turned on. Check the permission in your browser."
+  },
   "newsPage": {
+    "searchPlaceholder": "Search news",
+    "clearSearch": "Clear search",
+    "noResults": "No news found for \"{query}\".",
     "title": "News",
     "allSeries": "All Series",
     "noNews": "No news yet. Sync from the admin panel.",

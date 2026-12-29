@@ -9,6 +9,7 @@ import { getSpoilerFilter } from "@/lib/viewer";
 import { formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
 import { HomeRaceCard } from "@/components/calendar/HomeRaceCard";
 import { SeriesHubWidgets } from "@/components/calendar/SeriesHubWidgets";
+import { NotificationInvite } from "@/components/home/NotificationInvite";
 import { NewsStrip } from "@/components/news/NewsStrip";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RaceTimeline } from "@/components/race/RaceTimeline";
@@ -99,6 +100,8 @@ export async function F1Home() {
           standingsHidden: tSpoiler("standings"),
         }}
       />
+
+      <NotificationInvite />
 
       {upcoming.length > 0 && (
         <section>

@@ -27,8 +27,7 @@ export function NotificationSettings({ showNonF1Series }: Props) {
     isSubscribed,
     enabledSeries,
     sessionPreferences,
-    requestPermission,
-    subscribe,
+    enable,
     unsubscribe,
     toggleSeries,
     toggleSessionType,
@@ -46,14 +45,6 @@ export function NotificationSettings({ showNonF1Series }: Props) {
       </section>
     );
   }
-
-  const handleEnable = async () => {
-    if (permission !== "granted") {
-      const granted = await requestPermission();
-      if (!granted) return;
-    }
-    await subscribe();
-  };
 
   const availableSeries = SERIES_LIST.filter(
     (s) => s.available && !s.hidden && isSeriesVisible(s, showNonF1Series)
@@ -77,7 +68,7 @@ export function NotificationSettings({ showNonF1Series }: Props) {
       ) : !isSubscribed ? (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">{t("description")}</p>
-          <Button onClick={handleEnable} className="w-full cursor-pointer gap-2">
+          <Button onClick={enable} className="w-full cursor-pointer gap-2">
             <Bell className="w-4 h-4" />
             {t("enable")}
           </Button>

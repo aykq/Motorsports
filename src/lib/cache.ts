@@ -2,7 +2,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { db } from "@/db";
 import { cachedRaces, cachedStandings, cachedDrivers, cachedRaceDetails, cachedNews, cachedCircuits } from "@/db/schema";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, sql, type SQLWrapper } from "drizzle-orm";
 import type { Race, RaceWithYear, Standing, Driver, StandingType, RaceDetail, ScrapedCircuitData } from "@/types/series";
 import { getF1DriverImage } from "@/lib/adapters/f1/driver-images";
 import { keepFullerResults } from "@/lib/adapters/f1/results-completeness";
@@ -393,6 +393,25 @@ export const getAllCachedNews = cache(async (limit = 30): Promise<NewsListItem[]
     return [];
   }
 });
+
+// Turkish and accented letters match with or without their marks, in either case.
+const folded = (text: SQLWrapper | string) =>
+  sql`lower(translate(${text}, 'İIıÇçĞğÖöŞşÜüÂâÎîÛûÁáÉéÍíÓóÚúÄäËëÑñ', 'iiiccggoossuuaaiiuuaaeeiioouuaaeenn'))`;
+
+export async function searchNews(query: string, seriesSlug?: string, limit = 50): Promise<NewsListItem[]> {
+  const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!words.length) return [];
+  return db.query.cachedNews.findMany({
+    columns: { content: false },
+    where: (t) =>
+      and(
+        seriesSlug ? eq(t.seriesSlug, seriesSlug) : undefined,
+        ...words.map((word) => sql`strpos(${folded(sql`${t.title} || ' ' || coalesce(${t.summary}, '')`)}, ${folded(sql`${word}::text`)}) > 0`)
+      ),
+    orderBy: (t, { desc }) => [desc(t.publishedAt)],
+    limit,
+  });
+}
 
 export const getCachedNewsById = cache(async (id: string): Promise<NewsItem | null> => {
   try {
