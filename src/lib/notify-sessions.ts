@@ -291,7 +291,7 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
         report(`${tag} results`, state.sent, await dispatch(notif, state, {
           title: `${icon} ${label} Sonuçları Açıklandı`,
           body: `${seriesName} · ${race.name} — ${race.circuitName}`,
-          url: `/${row.seriesSlug}/races/${race.round}`,
+          url: `/${row.seriesSlug}/races/${race.round}?year=${row.season}`,
         }));
       } catch (err) {
         newFailures++;

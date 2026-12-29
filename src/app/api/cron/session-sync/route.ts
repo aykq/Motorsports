@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     for (const row of activeRows) {
       const race = row.data as Race;
       try {
-        await syncActiveSessionData(row.seriesSlug, season, race);
+        await syncActiveSessionData(row.seriesSlug, row.season, race);
         succeeded++;
       } catch (err) {
         errors.push(`${row.seriesSlug} R${race.round}: ${err instanceof Error ? err.message : String(err)}`);
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const f1Races = allRows.filter((row) => row.seriesSlug === "f1").map((row) => recomputeRaceStatus(row.data as Race, row.seriesSlug));
+      const f1Races = allRows.filter((row) => row.seriesSlug === "f1" && row.season === season).map((row) => recomputeRaceStatus(row.data as Race, row.seriesSlug));
       await syncPendingRaceControl("f1", season, f1Races);
     } catch (err) {
       errors.push(`f1 race-control catchup: ${err instanceof Error ? err.message : String(err)}`);

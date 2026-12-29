@@ -120,7 +120,7 @@ describe("results notifications", () => {
 
     m.isMScomF1RaceFinished.mockResolvedValue(true);
     expect(await results()).toEqual(["[f1 R7 race] results"]);
-    expect(payloads().at(-1)?.url).toBe("/f1/races/7");
+    expect(payloads().at(-1)?.url).toBe("/f1/races/7?year=2026");
   });
 
   it("waits for the F1 session-sync completeness flag", async () => {

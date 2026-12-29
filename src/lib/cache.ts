@@ -99,11 +99,11 @@ export const getCachedSchedule = cache(
 // Backfill edilen geçmiş sezonları mevcut yılla birlikte döner. Sync/cron her
 // zaman sadece mevcut yılı çeker — bu fonksiyon sadece OKUMA amaçlı, geçmiş
 // veriyi asla tetiklemez.
-const HISTORY_YEARS_BACK = 5;
+export const FIRST_HISTORY_SEASON = 2021;
 
 export async function getCachedScheduleMultiYear(slug: string): Promise<RaceWithYear[]> {
   const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: HISTORY_YEARS_BACK + 1 }, (_, i) => currentYear - i);
+  const years = Array.from({ length: currentYear - FIRST_HISTORY_SEASON + 1 }, (_, i) => currentYear - i);
   const results = await Promise.all(years.map((y) => getCachedSchedule(slug, y)));
   return results.flatMap((r, i) => r.races.map((race) => ({ ...race, raceYear: years[i] })));
 }

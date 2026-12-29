@@ -5,6 +5,7 @@ import type { SeriesConfig } from "@/lib/series-config";
 
 interface RaceTimelineProps {
   races: Race[];
+  season: number;
   series: SeriesConfig;
   subSeriesMap: Map<string, Map<string, Race>>;
   subConfigs: SeriesConfig[];
@@ -92,13 +93,14 @@ function DotIcon({ status, isNext, color }: DotIconProps) {
 
 interface RaceRowProps {
   race: Race;
+  season: number;
   series: SeriesConfig;
   isNext: boolean;
   locale: string;
   statusLabels: Record<RaceStatus, string> & { next: string };
 }
 
-function RaceRow({ race, series, isNext, locale, statusLabels }: RaceRowProps) {
+function RaceRow({ race, season, series, isNext, locale, statusLabels }: RaceRowProps) {
   const date = getRaceDate(race);
   const isCancelled = race.status === "cancelled";
   const isLive = race.status === "live";
@@ -156,7 +158,7 @@ function RaceRow({ race, series, isNext, locale, statusLabels }: RaceRowProps) {
   }
 
   return (
-    <Link href={`/${series.slug}/races/${race.round}`} className="flex-1 min-w-0">
+    <Link href={`/${series.slug}/races/${race.round}?year=${season}`} className="flex-1 min-w-0">
       {inner}
     </Link>
   );
@@ -164,11 +166,12 @@ function RaceRow({ race, series, isNext, locale, statusLabels }: RaceRowProps) {
 
 interface SubSeriesChipsProps {
   circuitId: string;
+  season: number;
   subSeriesMap: Map<string, Map<string, Race>>;
   subConfigs: SeriesConfig[];
 }
 
-function SubSeriesChips({ circuitId, subSeriesMap, subConfigs }: SubSeriesChipsProps) {
+function SubSeriesChips({ circuitId, season, subSeriesMap, subConfigs }: SubSeriesChipsProps) {
   const eventSubSeries = subSeriesMap.get(circuitId);
   if (!eventSubSeries || eventSubSeries.size === 0) return null;
 
@@ -180,7 +183,7 @@ function SubSeriesChips({ circuitId, subSeriesMap, subConfigs }: SubSeriesChipsP
         return (
           <Link
             key={subConfig.slug}
-            href={`/${subConfig.slug}/races/${subRace.round}`}
+            href={`/${subConfig.slug}/races/${subRace.round}?year=${season}`}
             className="flex items-center gap-1 text-xs font-mono px-2 py-1 rounded border transition-colors hover:opacity-80"
             style={{
               borderColor: `${subConfig.color}40`,
@@ -202,6 +205,7 @@ function SubSeriesChips({ circuitId, subSeriesMap, subConfigs }: SubSeriesChipsP
 
 export function RaceTimeline({
   races,
+  season,
   series,
   subSeriesMap,
   subConfigs,
@@ -248,6 +252,7 @@ export function RaceTimeline({
             <div className="flex-1 min-w-0 pb-1">
               <RaceRow
                 race={race}
+                season={season}
                 series={series}
                 isNext={isNext}
                 locale={locale}
@@ -256,6 +261,7 @@ export function RaceTimeline({
               {hasSubSeries && (
                 <SubSeriesChips
                   circuitId={race.circuitId}
+                  season={season}
                   subSeriesMap={subSeriesMap}
                   subConfigs={subConfigs}
                 />

@@ -4,6 +4,7 @@ import { ensureOrder, renumberByPosition } from "@/lib/adapters/f1/session-order
 import { fetchWECRaceResults } from "@/lib/adapters/wec/motorsport-results-scraper";
 import { getSeriesConfig } from "@/lib/series-config";
 import { getRaceDetail } from "@/lib/race-detail";
+import { getScheduleSeason, parseSeason } from "@/lib/season";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { notFound } from "next/navigation";
@@ -30,16 +31,15 @@ interface Props {
   searchParams: Promise<{ year?: string }>;
 }
 
-function resolveYear(yearParam: string | undefined): number {
-  const parsed = yearParam ? parseInt(yearParam) : NaN;
-  return Number.isFinite(parsed) ? parsed : new Date().getFullYear();
+async function resolveYear(slug: string, yearParam: string | undefined): Promise<number> {
+  return parseSeason(yearParam) ?? (await getScheduleSeason(slug));
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { series: slug, round } = await params;
   const { year: yearParam } = await searchParams;
   const config = getSeriesConfig(slug);
-  const year = resolveYear(yearParam);
+  const year = await resolveYear(slug, yearParam);
   const race = await getCachedRaceByRound(slug, year, parseInt(round));
   if (!race) {
     const { races } = await getCachedSchedule(slug, year);
@@ -63,7 +63,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
   const dateLocale = locale === "tr" ? "tr-TR" : "en-US";
 
   const round = parseInt(roundStr);
-  const year = resolveYear(yearParam);
+  const year = await resolveYear(slug, yearParam);
   const isCurrentYear = year === new Date().getFullYear();
 
   let race = await getCachedRaceByRound(slug, year, round);

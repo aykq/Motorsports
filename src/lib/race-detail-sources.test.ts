@@ -26,6 +26,8 @@ const m = vi.hoisted(() => {
       fetchOpenF1QualifyingResults: source(),
       fetchOpenF1SprintResults: source(),
       fetchLatestOpenF1Drivers: source(),
+      fetchOpenF1Meetings: source(),
+      fetchOpenF1Sessions: source(),
       OpenF1NoDataError: class extends Error {},
     },
     mscom: {
@@ -127,6 +129,39 @@ describe("syncRaceDetails", () => {
     expect(result).toEqual({ synced: 1, errors: [] });
     expect(storedDetail(1)).toMatchObject({ raceControlFetched: true, raceControl: [{ message: "RED FLAG" }] });
     expect(storedDetail(1)?.qualifyingResults).toHaveLength(20);
+  });
+
+  const settled = () => ({ ...weekendDetail(), raceControlFetched: true });
+
+  it("refills qualifying that was stored without times, without refetching the rest", async () => {
+    const blank = rows(20).map((r) => ({ ...r, q1: "", q2: "", q3: "" }));
+    await seedDetail(1, { ...settled(), qualifyingResults: blank as never, qualifyingComplete: undefined });
+    m.jolpica.jolpicaFetchQualifyingResults.mockResolvedValue(rows(20).map((r) => ({ ...r, q3: "1:19.000" })));
+
+    const result = await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+    expect(result).toEqual({ synced: 1, errors: [] });
+    expect(storedDetail(1)?.qualifyingResults?.[0].q3).toBe("1:19.000");
+    expect(storedDetail(1)?.qualifyingComplete).toBe(true);
+    expect(m.openf1.fetchOpenF1RaceControl).not.toHaveBeenCalled();
+  });
+
+  it("refills championship standings that were not out yet when the race was stored", async () => {
+    await seedDetail(1, { ...settled(), driverStandingsAfter: [], teamStandingsAfter: [] });
+    m.jolpica.jolpicaFetchRoundDriverStandings.mockResolvedValue([{ position: 1, points: 50, wins: 2 }]);
+
+    await settle(syncRaceDetails("f1", 2026, [completedRace()]));
+
+    expect(storedDetail(1)?.driverStandingsAfter).toEqual([{ position: 1, points: 50, wins: 2 }]);
+  });
+
+  it("asks no source about a race that is already complete", async () => {
+    await seedDetail(1, settled());
+
+    expect(await settle(syncRaceDetails("f1", 2026, [completedRace()]))).toEqual({ synced: 0, errors: [] });
+    for (const fn of Object.values({ ...m.jolpica, ...m.openf1, ...m.mscom })) {
+      if (vi.isMockFunction(fn)) expect(fn).not.toHaveBeenCalled();
+    }
   });
 
   it("covers a live race and leaves upcoming and cancelled ones alone", async () => {

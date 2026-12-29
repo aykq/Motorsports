@@ -28,6 +28,7 @@ export interface SeriesHubWidgetsProps {
   circuitPhotoUrl: string | null;
   circuitCoords: [number, number] | null;
   lastRace: Race | null;
+  lastRaceSeason: number;
   topDrivers: TopDriverEntry[];
   teamStandingsRows: StandingsRow[];
   labels: SeriesHubLabels;
@@ -40,6 +41,7 @@ export function SeriesHubWidgets({
   circuitPhotoUrl,
   circuitCoords,
   lastRace,
+  lastRaceSeason,
   topDrivers,
   teamStandingsRows,
   labels,
@@ -63,6 +65,7 @@ export function SeriesHubWidgets({
       {lastRace && (
         <LastRacePodium
           race={lastRace}
+          season={lastRaceSeason}
           slug={slug}
           color={color}
           title={labels.lastRaceTitle}

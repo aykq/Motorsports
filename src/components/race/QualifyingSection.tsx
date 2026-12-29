@@ -125,7 +125,7 @@ export function QualifyingSection({ results, labels, slug, sprint }: Props) {
 
   const q3 = results.filter((r) => r.q3 != null);
   const q2Eliminated = results.filter((r) => r.q2 != null && r.q3 == null);
-  const q1Eliminated = results.filter((r) => r.q1 != null && r.q2 == null);
+  const q1Eliminated = results.filter((r) => r.q2 == null && r.q3 == null);
 
   // Tek referans: pole zamanı (Q3'ün en hızlısı). Herkes buna göre "+fark" gösterir,
   // sadece pole kendi ham zamanını gösterir — Q1/Q2'de elenenler dahil.

@@ -3,6 +3,7 @@ import { verifyCronSecret } from "@/lib/cron-auth";
 import { getCachedSchedule } from "@/lib/cache";
 import { syncRaceDetails } from "@/lib/race-detail";
 import { logError } from "@/lib/error-log";
+import { getLatestRacedSeason } from "@/lib/season";
 
 // F1 race detail backfill — race control translation + missing practice/stint/
 // sprint data for the current season. Runs on crontab after the 6h full sync.
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const season = new Date().getFullYear();
+    const season = await getLatestRacedSeason("f1");
     const { races } = await getCachedSchedule("f1", season);
     const recent = races.filter((r) => r.status === "completed" || r.status === "live");
 

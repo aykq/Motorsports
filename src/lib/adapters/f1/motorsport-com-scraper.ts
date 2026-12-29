@@ -54,9 +54,10 @@ export function parseF1ResultsIndex(html: string, season: number): EventLink[] {
 
   $("a[href]").each((_, el) => {
     const href = $(el).attr("href") ?? "";
-    const m = href.match(/^\/f1\/results\/\d+\/([^/?#]+)\//);
-    if (!m) return;
-    const slug = m[1];
+    const m = href.match(/^\/f1\/results\/(\d+)\/([^/?#]+)\//);
+    // Before a season's index exists the site serves last year's, whose results would pass as this year's.
+    if (!m || Number(m[1]) !== season) return;
+    const slug = m[2];
     // Pre-season tests ve diğer non-race eventleri filtrele
     if (seen.has(slug) || /pre.season|pre_season|test/i.test(slug)) return;
     seen.add(slug);

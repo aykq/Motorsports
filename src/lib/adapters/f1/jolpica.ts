@@ -473,7 +473,8 @@ export async function jolpicaFetchQualifyingResults(
       QualifyingResponseSchema
     );
     const race = data.MRData.RaceTable.Races[0];
-    if (!race?.QualifyingResults?.length) return [];
+    // Jolpica publishes the order first with empty times; accepting that would block the sources that have them.
+    if (!race?.QualifyingResults?.some((r) => r.Q1 || r.Q2 || r.Q3)) return [];
     return race.QualifyingResults.map((r) => ({
       position: parseInt(r.position),
       driverId: r.Driver.driverId,

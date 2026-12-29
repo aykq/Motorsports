@@ -9,6 +9,7 @@ import {
   jolpicaFetchCircuits,
 } from "./jolpica";
 import { fetchLatestOpenF1Drivers } from "./openf1";
+import { fetchOpenF1Schedule } from "./openf1-schedule";
 import { getF1DriverImage } from "./driver-images";
 import { scrapeF1RaceResults } from "./motorsport-com-scraper";
 import { normalizeScrapedResults } from "./normalize-scraped-results";
@@ -46,11 +47,13 @@ export const f1Adapter: SeriesAdapter = {
   name: "Formula 1",
 
   fetchSchedule: async (season: number): Promise<Race[]> => {
-    const [races, resultsMap, roster] = await Promise.all([
+    const [jolpicaRaces, resultsMap, roster] = await Promise.all([
       jolpicaFetchSchedule(season),
       jolpicaFetchResults(season),
       jolpicaFetchDrivers(season).catch(() => [] as Driver[]),
     ]);
+
+    const races = jolpicaRaces.length ? jolpicaRaces : await fetchOpenF1Schedule(season);
 
     const now = Date.now();
     // Only backfill individual rounds when the bulk fetch partly succeeded — a
@@ -105,7 +108,9 @@ export const f1Adapter: SeriesAdapter = {
       : jolpicaFetchTeamStandings(season),
 
   fetchDrivers: async (season: number): Promise<Driver[]> => {
-    const drivers = await jolpicaFetchDrivers(season);
+    const current = await jolpicaFetchDrivers(season);
+    // Jolpica derives drivers from the standings, which stay empty until the first race.
+    const drivers = current.length ? current : await jolpicaFetchDrivers(season - 1);
     return mergeDriverHeadshots(drivers, season);
   },
 

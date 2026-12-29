@@ -10,7 +10,7 @@ import {
   getCachedCircuitData,
 } from "@/lib/cache";
 import { syncRaceDetails } from "@/lib/race-detail";
-import { F1_RACE_URL_SLUGS, scrapeF1CircuitData } from "@/lib/adapters/f1/circuit-scraper";
+import { f1RaceUrlSlugs, scrapeF1CircuitData } from "@/lib/adapters/f1/circuit-scraper";
 import {
   WIKIPEDIA_CIRCUIT_TITLES,
   scrapeCircuitHistory,
@@ -85,6 +85,13 @@ async function mergeRemovedAsCancelled(
     return { races: incomingRaces, sourceEmpty: existing.length > 0 };
   }
 
+  const now = Date.now();
+  const notStarted = (r: Race) => new Date(r.date).getTime() > now;
+  // A new season is published round by round; a half-entered calendar must not cancel the rest.
+  if (existing.length - incomingRaces.length > 2 && [...existing, ...incomingRaces].every((r) => r.status === "cancelled" || notStarted(r))) {
+    return { races: [], sourceEmpty: false };
+  }
+
   const incomingRoundSet = new Set(incomingRaces.map((r) => r.round));
 
   const removedRaces = existing.filter(
@@ -93,7 +100,6 @@ async function mergeRemovedAsCancelled(
       r.status !== "cancelled"           // zaten iptal değil
   );
 
-  const now = Date.now();
   const kept = removedRaces.map(({ missingSince = now, ...race }): Race =>
     now - missingSince >= CANCEL_AFTER_MISSING_MS
       ? { ...race, status: "cancelled" }
@@ -229,8 +235,9 @@ export interface CircuitSyncResult {
  * 23 sayfayı taramak zaman alıyor ve f1.com'u sık taramak istemiyoruz.
  */
 export async function syncCircuitData(season: number): Promise<CircuitSyncResult> {
+  const urlSlugs = f1RaceUrlSlugs(season);
   const circuitIds = Array.from(
-    new Set([...Object.keys(F1_RACE_URL_SLUGS), ...Object.keys(WIKIPEDIA_CIRCUIT_TITLES)])
+    new Set([...Object.keys(urlSlugs), ...Object.keys(WIKIPEDIA_CIRCUIT_TITLES)])
   );
   const errors: string[] = [];
   let synced = 0;
@@ -239,7 +246,7 @@ export async function syncCircuitData(season: number): Promise<CircuitSyncResult
   for (const circuitId of circuitIds) {
     try {
       const existing = await getCachedCircuitData("f1", circuitId);
-      const hasLiveSpecsSource = Boolean(F1_RACE_URL_SLUGS[circuitId]);
+      const hasLiveSpecsSource = Boolean(urlSlugs[circuitId]);
 
       const specsData = hasLiveSpecsSource
         ? await scrapeF1CircuitData(circuitId, season)

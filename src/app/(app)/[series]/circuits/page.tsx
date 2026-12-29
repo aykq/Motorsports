@@ -1,5 +1,6 @@
 import { getCachedSchedule } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
+import { getScheduleSeason } from "@/lib/season";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SeriesSubNav } from "@/components/series/SeriesSubNav";
 import { notFound } from "next/navigation";
@@ -25,7 +26,7 @@ export default async function CircuitsListPage({ params }: Props) {
   if (!config || !config.available) notFound();
 
   const t = await getTranslations("circuitsPage");
-  const year = new Date().getFullYear();
+  const year = await getScheduleSeason(slug);
   const { races } = await getCachedSchedule(slug, year);
 
   const circuits = Array.from(
