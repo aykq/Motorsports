@@ -34,7 +34,6 @@ interface Props {
   races: CalendarRace[];
   seriesCountdowns: SeriesCountdownInfo[];
   availableSeries: SeriesConfig[];
-  seriesHub?: React.ReactNode;
   season: number;
 }
 
@@ -258,7 +257,7 @@ function CalendarTimeline({
   );
 }
 
-export function CalendarClient({ races, seriesCountdowns, availableSeries, seriesHub, season }: Props) {
+export function CalendarClient({ races, seriesCountdowns, availableSeries, season }: Props) {
   const t = useTranslations("calendar");
   const raceStatusT = useTranslations("raceStatus");
   const locale = useLocale();
@@ -358,9 +357,7 @@ export function CalendarClient({ races, seriesCountdowns, availableSeries, serie
         </div>
       )}
 
-      {availableSeries.length === 1 && seriesHub ? (
-        seriesHub
-      ) : isAllSelected ? (
+      {isAllSelected ? (
         <div className={cn(
           "grid gap-3",
           seriesCountdowns.length === 1 ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Grid2X2, Heart, Newspaper, Settings, Users } from "lucide-react";
+import { CalendarDays, Grid2X2, Heart, House, Newspaper, Settings, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useTranslations } from "next-intl";
@@ -25,7 +25,7 @@ export function Sidebar({ user, isAdmin, showNonF1Series }: SidebarProps) {
   const tAccount = useTranslations("settings.account");
 
   const NAV_ITEMS = [
-    { href: "/", label: t("calendar"), icon: CalendarDays },
+    showNonF1Series ? { href: "/", label: t("calendar"), icon: CalendarDays } : { href: "/", label: t("home"), icon: House },
     ...(showNonF1Series
       ? [
           { href: "/series", label: t("series"), icon: Grid2X2 },
@@ -47,7 +47,7 @@ export function Sidebar({ user, isAdmin, showNonF1Series }: SidebarProps) {
 
       <nav className="flex-1 space-y-0.5">
         {items.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active = href === "/" ? pathname === "/" || (!showNonF1Series && /^\/f1(\/|$)/.test(pathname)) : pathname.startsWith(href);
           return (
             <Link
               key={href}

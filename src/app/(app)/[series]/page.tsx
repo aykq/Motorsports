@@ -9,9 +9,10 @@ import { StandingsTable } from "@/components/series/StandingsTable";
 import { DriverCard } from "@/components/series/DriverCard";
 import { NextRaceHeroCard, formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { notFound } from "next/navigation";
+import { NewsStrip } from "@/components/news/NewsStrip";
+import { getShowNonF1Series } from "@/lib/app-settings";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { getTranslations, getLocale } from "next-intl/server";
 import type { Metadata } from "next";
 import type { Race, Standing } from "@/types/series";
@@ -35,6 +36,7 @@ export default async function SeriesPage({ params }: Props) {
   const { series: slug } = await params;
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
+  if (slug === "f1" && !(await getShowNonF1Series())) redirect("/");
 
   const t = await getTranslations("seriesPage");
   const locale = await getLocale();
@@ -183,36 +185,7 @@ export default async function SeriesPage({ params }: Props) {
           </div>
         )}
 
-        {/* Latest news strip */}
-        {news.length > 0 && (
-          <section className="mb-2">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("latestNews")}</h3>
-              <Link href="/news" className="text-xs hover:opacity-70 transition-opacity" style={{ color: config.color }}>
-                {t("viewAll")}
-              </Link>
-            </div>
-            <div className="flex flex-col gap-2">
-              {news.map((item) => (
-                <Link
-                  key={item.id}
-                  href={`/news/${item.id}`}
-                  className="flex items-center gap-3 bg-card border border-border rounded-xl overflow-hidden hover:bg-accent/30 transition-colors"
-                >
-                  <div className="w-1 self-stretch shrink-0" style={{ backgroundColor: config.color }} />
-                  <div className="flex-1 min-w-0 py-2.5 pr-3 flex gap-3 items-center">
-                    <p className="flex-1 text-sm font-medium leading-snug line-clamp-2">{item.title}</p>
-                    {item.imageUrl && (
-                      <div className="shrink-0 w-14 h-10 rounded-md overflow-hidden bg-muted relative">
-                        <Image src={item.imageUrl} alt="" fill sizes="56px" className="object-cover" />
-                      </div>
-                    )}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
+        <NewsStrip news={news} color={config.color} title={t("latestNews")} viewAllLabel={t("viewAll")} />
 
       </div>
     </div>

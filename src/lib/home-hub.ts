@@ -13,6 +13,13 @@ export function getNextRace<T extends Race>(races: T[]): T | null {
   );
 }
 
+export function getUpcomingRaces<T extends Race>(races: T[], limit: number): T[] {
+  return races
+    .filter((r) => r.status === "upcoming" || r.status === "live")
+    .sort((a, b) => getRaceSessionDate(a).getTime() - getRaceSessionDate(b).getTime())
+    .slice(0, limit);
+}
+
 export function getLastCompletedRace<T extends Race>(races: T[]): T | null {
   const completed = races.filter((r) => r.status === "completed" && (r.results?.length ?? 0) > 0);
   if (completed.length === 0) return null;
