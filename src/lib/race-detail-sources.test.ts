@@ -50,7 +50,7 @@ vi.mock("@/lib/gemini", () => ({ translateRaceControlMessages: vi.fn(async () =>
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 
 import { resetDb } from "@/test/fake-db";
-import { HOUR, NOW, at, emptyDetail, makeRace, seedDetail, storedDetail, seedRace } from "@/test/fixtures";
+import { HOUR, NOW, at, emptyDetail, makeRace, seedDetail, storedDetail, seedRace, storedRace } from "@/test/fixtures";
 import { syncActiveSessionData, syncPendingRaceControl, syncRaceDetails } from "./race-detail";
 import { f1Adapter } from "./adapters/f1";
 import { POST as sessionSync } from "@/app/api/cron/session-sync/route";
@@ -326,6 +326,31 @@ describe("syncActiveSessionData race session", () => {
     await sync(raceDay(finishers));
 
     expect(storedDetail(1)?.raceDataComplete).toBe(complete);
+  });
+
+  it("stores the finished race from motorsport.com while Jolpica has nothing", async () => {
+    const race = completedRace({ date: at(-90 * 60_000), sessions: [{ type: "race", date: at(-90 * 60_000) }] });
+    await seedRace("f1", race);
+    m.mscom.scrapeF1RaceResults.mockResolvedValue(rows(20));
+
+    await sync(race);
+
+    expect(storedRace("f1", 1)?.results).toHaveLength(20);
+  });
+
+  it("does not look for race results in the first hour", async () => {
+    await sync(completedRace({ date: at(-59 * 60_000), sessions: [{ type: "race", date: at(-59 * 60_000) }] }));
+
+    expect(m.mscom.scrapeF1RaceResults).not.toHaveBeenCalled();
+  });
+
+  it("marks qualifying ready from motorsport.com but leaves completion to Jolpica", async () => {
+    m.mscom.scrapeF1QualifyingResults.mockResolvedValue(rows(20).map((r) => ({ ...r, q3: "1:19.000" })));
+
+    await settle(syncActiveSessionData("f1", 2026, completedRace({ status: "upcoming", date: at(DAY), sessions: [{ type: "qualifying", date: at(-HOUR) }] })));
+
+    expect(storedDetail(1)?.qualifyingReady).toBe(true);
+    expect(storedDetail(1)?.qualifyingComplete).toBeUndefined();
   });
 
   it("stores live stints and race control", async () => {

@@ -500,15 +500,3 @@ export function scrapeF1RaceStints(season: number, raceName: string): Promise<Ti
     return stints;
   });
 }
-
-export async function isMScomF1RaceFinished(
-  season: number,
-  raceName: string
-): Promise<boolean> {
-  try {
-    const rows = await scrapeSession(season, raceName, "RACE");
-    return rows.filter((r) => r.position !== null).length >= 10;
-  } catch {
-    return false;
-  }
-}

@@ -21,7 +21,11 @@ export interface PushPayload {
   title: string;
   body: string;
   url?: string;
+  tag?: string;
+  ttl?: number; // seconds the push service may hold it for an offline device
 }
+
+const DEFAULT_TTL_S = 6 * 60 * 60;
 
 export interface PushDelivery {
   sent: number;
@@ -38,6 +42,7 @@ export async function deliverPush(
   onlyIds?: string[]
 ): Promise<PushDelivery> {
   ensureVapid();
+  const { ttl = DEFAULT_TTL_S, ...message } = payload;
   const subs = await db.query.pushSubscriptions.findMany();
 
   const targets = subs.filter((s) => {
@@ -62,8 +67,8 @@ export async function deliverPush(
             endpoint: sub.endpoint,
             keys: sub.keys as { p256dh: string; auth: string },
           },
-          JSON.stringify(payload),
-          { urgency: "high", TTL: 6 * 60 * 60 }
+          JSON.stringify(message),
+          { urgency: "high", TTL: ttl }
         );
         sent++;
       } catch (err: unknown) {
@@ -148,7 +153,7 @@ export async function sendPushToAdmins(
             keys: sub.keys as { p256dh: string; auth: string },
           },
           JSON.stringify(payload),
-          { urgency: "high", TTL: 6 * 60 * 60 }
+          { urgency: "high", TTL: DEFAULT_TTL_S }
         );
         sent++;
       } catch (err: unknown) {
