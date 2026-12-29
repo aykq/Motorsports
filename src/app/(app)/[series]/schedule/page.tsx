@@ -1,5 +1,6 @@
 import { getCachedSchedule } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
+import { CalendarSubscribe } from "@/components/race/CalendarSubscribe";
 import { RaceTimeline } from "@/components/race/RaceTimeline";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SeriesSubNav } from "@/components/series/SeriesSubNav";
@@ -78,6 +79,8 @@ export default async function SchedulePage({ params, searchParams }: Props) {
       <SeriesSubNav slug={slug} color={config.color} active="schedule" />
 
       <SeasonPicker basePath={`/${slug}/schedule`} seasons={seasonsUpTo(slug, latestSeason)} active={year} color={config.color} />
+
+      {slug === "f1" && year === latestSeason && <CalendarSubscribe appUrl={process.env.NEXT_PUBLIC_APP_URL ?? ""} />}
 
       {races.length > 0 ? (
         <RaceTimeline

@@ -160,6 +160,14 @@
     "now": "Şimdi",
     "nextRace": "Sıradaki"
   },
+  "calendarSubscribe": {
+    "title": "Takvime ekle",
+    "hint": "Yarışlar telefonunun ya da bilgisayarının takviminde görünür. Saat değişirse takvim kendini günceller.",
+    "allSessions": "Antrenmanlar dahil bütün seanslar",
+    "deviceCalendar": "Cihaz takvimi",
+    "copyLink": "Bağlantıyı kopyala",
+    "copied": "Kopyalandı"
+  },
   "standingsPage": {
     "summary": "{year} Sezon Özeti",
     "driverChampion": "Pilotlar şampiyonu",
@@ -234,13 +242,8 @@
     "championship": "Şampiyona Durumu (Bu Yarış Sonrası)",
     "driverChampionship": "Pilot Şampiyonası",
     "teamChampionship": "Takım Şampiyonası",
-    "quotes": "Pilot & Takım Demeçleri",
-    "quotesCompleted": "Yarışa ait demeçler AI analizi ile yakında burada görünecek.",
-    "quotesPending": "Sürücü ve takım demeçleri yarış haftası AI ile burada toplanacak.",
-    "analysis": "Teknik & Strateji Analizi",
-    "updates": "Beklenen Güncellemeler",
-    "analysisCompleted": "Strateji analizi, takım güncellemelerinin etkileri AI analizi ile yakında burada görünecek.",
-    "analysisPending": "Takımların getirdiği teknik güncellemeler ve etki analizleri AI ile burada görünecek.",
+    "recap": "Yarış Özeti",
+    "recapNote": "Yapay zeka, bu özeti yalnız sitedeki yarış verilerinden yazdı.",
     "noDataPending": "Yarış verileri yarış tamamlandıktan sonra burada görünecek.",
     "dataFooter": "Veri: Jolpica (Ergast) · OpenF1 · Open-Meteo",
     "ist": "İST",

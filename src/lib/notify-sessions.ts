@@ -7,6 +7,7 @@ import { recomputeRaceStatus, getRaceDetailRaw } from "@/lib/cache";
 import { getShowNonF1Series } from "@/lib/app-settings";
 import { raceDurationHours } from "@/lib/race-duration";
 import { favoriteResult } from "@/lib/favorite-result";
+import { getSessionTypeConfig } from "@/lib/session-types";
 import type { Race, RaceDetail, SessionType } from "@/types/series";
 
 const STATUS_DRIVEN_SERIES = new Set(["motogp", "moto2", "moto3", "wec"]);
@@ -220,6 +221,7 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
     for (const session of (race.sessions ?? [])) {
       const sessionTime = new Date(session.date).getTime();
       const label = SESSION_LABELS[session.type] ?? session.type;
+      const labelEn = getSessionTypeConfig(session.type)?.labelEn ?? session.type;
       const icon  = SESSION_ICONS[session.type] ?? "🏎️";
       const tag   = `[${row.seriesSlug} R${race.round} ${session.type}]`;
       const seriesName = getSeriesConfig(row.seriesSlug)?.shortName ?? row.seriesSlug.toUpperCase();
@@ -248,10 +250,16 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
             notifType === "pre_1h"  ? `${icon} ${label} 1 saat sonra başlıyor` :
             notifType === "pre_15m" ? `${icon} ${label} ${minutesLeft} dakika sonra başlıyor` :
                                       `${icon} ${label} başladı!`;
+          const titleEn =
+            notifType === "pre_1h"  ? `${icon} ${labelEn} starts in 1 hour` :
+            notifType === "pre_15m" ? `${icon} ${labelEn} starts in ${minutesLeft} minutes` :
+                                      `${icon} ${labelEn} has started!`;
+          const body = `${seriesName} · ${race.name} — ${race.circuitName}`;
 
           report(`${tag} ${notifType}`, state.sent, await dispatch(notif, state, {
             title,
-            body: `${seriesName} · ${race.name} — ${race.circuitName}`,
+            body,
+            personal: ({ language }) => (language === "en" ? { title: titleEn, body } : null),
             url: `/${row.seriesSlug}`,
             tag: pushTag,
             ttl: notifType === "start" ? START_TTL_S : minutesLeft * 60,
@@ -309,9 +317,12 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
         report(`${tag} results`, state.sent, await dispatch(notif, state, {
           title: `${icon} ${label} Sonuçları Açıklandı`,
           body: resultsBody,
-          personal: ({ favoriteDriver, hideResults }) => {
-            const own = favoriteDriver && !hideResults ? favoriteResult(f1Results, favoriteDriver, session.type) : null;
-            return own && { title: `${icon} ${label}: ${own.summary}`, body: own.points > 0 ? `${resultsBody} · +${own.points} puan` : resultsBody };
+          personal: ({ favoriteDriver, hideResults, language }) => {
+            const lang = language === "en" ? "en" : "tr";
+            const own = favoriteDriver && !hideResults ? favoriteResult(f1Results, favoriteDriver, session.type, lang) : null;
+            if (!own) return lang === "en" ? { title: `${icon} ${labelEn} results are in`, body: resultsBody } : null;
+            const points = own.points > 0 ? ` · +${own.points} ${lang === "en" ? "points" : "puan"}` : "";
+            return { title: `${icon} ${lang === "en" ? labelEn : label}: ${own.summary}`, body: resultsBody + points };
           },
           url: `/${row.seriesSlug}/races/${race.round}?year=${row.season}`,
           tag: pushTag,

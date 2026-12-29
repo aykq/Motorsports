@@ -18,6 +18,7 @@ function ensureVapid() {
 }
 
 export interface PushViewer {
+  language: string | null;
   favoriteDriver: string | null;
   hideResults: boolean;
 }
@@ -45,7 +46,7 @@ async function loadViewers(userIds: string[]): Promise<Map<string, PushViewer>> 
   try {
     const rows = await db.query.users.findMany({
       where: inArray(users.id, [...new Set(userIds)]),
-      columns: { id: true, favoriteDriver: true, hideResults: true },
+      columns: { id: true, language: true, favoriteDriver: true, hideResults: true },
     });
     return new Map(rows.map((r) => [r.id, r]));
   } catch (err) {

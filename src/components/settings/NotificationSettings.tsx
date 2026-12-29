@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 interface Props {
   showNonF1Series: boolean;
@@ -19,6 +19,7 @@ interface Props {
 
 export function NotificationSettings({ showNonF1Series }: Props) {
   const t = useTranslations("settings.notifications");
+  const locale = useLocale();
   const {
     permission,
     isSupported,
@@ -122,7 +123,7 @@ export function NotificationSettings({ showNonF1Series }: Props) {
                           >
                             <span className="text-xs text-muted-foreground flex items-center gap-1.5">
                               <span>{config.icon}</span>
-                              <span>{config.labelTr}</span>
+                              <span>{locale === "tr" ? config.labelTr : config.labelEn}</span>
                             </span>
                             <Switch
                               checked={enabledTypes.includes(typeId)}

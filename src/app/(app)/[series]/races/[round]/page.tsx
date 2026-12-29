@@ -11,7 +11,7 @@ import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { notFound } from "next/navigation";
-import { MapPin, Calendar, Clock, Sparkles, Timer } from "lucide-react";
+import { MapPin, Calendar, Clock, Sparkles } from "lucide-react";
 import { BackButton } from "@/components/layout/BackButton";
 import { RaceWeatherSection } from "@/components/race/RaceWeatherSection";
 import { SessionTabs, type SessionTab } from "@/components/race/SessionTabs";
@@ -138,6 +138,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
     practice1Results = [],
     practice2Results = [],
     practice3Results = [],
+    recap,
   } = detail;
 
   const allResults = race.results ?? [];
@@ -409,31 +410,21 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
         />
       )}
 
-      {/* ── Quotes Placeholder ── */}
-      <section className="space-y-2">
-        <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
-          {t("quotes")}
-        </h2>
-        <div className="rounded-lg border border-border border-dashed p-6 flex flex-col items-center gap-2 text-center">
-          <Sparkles className="w-5 h-5 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">
-            {isCompleted ? t("quotesCompleted") : t("quotesPending")}
-          </p>
-        </div>
-      </section>
-
-      {/* ── Analysis Placeholder ── */}
-      <section className="space-y-2">
-        <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
-          {isCompleted ? t("analysis") : t("updates")}
-        </h2>
-        <div className="rounded-lg border border-border border-dashed p-6 flex flex-col items-center gap-2 text-center">
-          <Timer className="w-5 h-5 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">
-            {isCompleted ? t("analysisCompleted") : t("analysisPending")}
-          </p>
-        </div>
-      </section>
+      {/* ── Recap ── */}
+      {recap && (
+        <section className="space-y-2">
+          <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            {t("recap")}
+          </h2>
+          <SpoilerGate spoilerKey={spoilerKeys.race ?? null}>
+            <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+              <p className="text-sm leading-relaxed whitespace-pre-line">{locale === "tr" ? recap.tr : recap.en}</p>
+              <p className="text-[10px] text-muted-foreground">{t("recapNote")}</p>
+            </div>
+          </SpoilerGate>
+        </section>
+      )}
 
       {!isCompleted && !isLive && !coords && tabs.length === 0 && (
         <div className="text-center py-4 text-muted-foreground">

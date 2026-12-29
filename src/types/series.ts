@@ -191,6 +191,7 @@ export interface RaceDetail {
   sprintComplete?: boolean;
   qualifyingReady?: boolean;
   sprintReady?: boolean;
+  recap?: { tr: string; en: string; sourceHash: string };
 }
 
 export type RaceWithYear = Race & { raceYear: number };
