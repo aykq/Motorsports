@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getNextRace, getLastCompletedRace, getTopDriversWithPoints } from "./home-hub";
+import { getNextRace, getLastCompletedRace, getTopDriversWithPoints, getUpcomingRaces } from "./home-hub";
 import type { Race, Standing, Driver } from "@/types/series";
 
 function race(overrides: Partial<Race> = {}): Race {
@@ -39,6 +39,16 @@ describe("getNextRace", () => {
 
   it("returns null for an empty list", () => {
     expect(getNextRace([])).toBeNull();
+  });
+});
+
+describe("getUpcomingRaces", () => {
+  it("returns the soonest unfinished races in order", () => {
+    const at = (round: number, date: string, status: Race["status"] = "upcoming") =>
+      race({ round, status, date, sessions: [{ type: "race", date }] });
+    const races = [at(4, "2026-07-01T14:00:00Z"), at(1, "2026-04-01T14:00:00Z", "completed"), at(2, "2026-05-01T14:00:00Z", "live"), at(3, "2026-06-01T14:00:00Z"), at(5, "2026-05-15T14:00:00Z", "cancelled")];
+
+    expect(getUpcomingRaces(races, 2).map((r) => r.round)).toEqual([2, 3]);
   });
 });
 
