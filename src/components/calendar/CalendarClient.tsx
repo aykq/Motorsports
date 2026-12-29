@@ -35,6 +35,7 @@ interface Props {
   seriesCountdowns: SeriesCountdownInfo[];
   availableSeries: SeriesConfig[];
   seriesHub?: React.ReactNode;
+  season: number;
 }
 
 function getRaceDate(race: CalendarRace): Date {
@@ -257,7 +258,7 @@ function CalendarTimeline({
   );
 }
 
-export function CalendarClient({ races, seriesCountdowns, availableSeries, seriesHub }: Props) {
+export function CalendarClient({ races, seriesCountdowns, availableSeries, seriesHub, season }: Props) {
   const t = useTranslations("calendar");
   const raceStatusT = useTranslations("raceStatus");
   const locale = useLocale();
@@ -319,7 +320,7 @@ export function CalendarClient({ races, seriesCountdowns, availableSeries, serie
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <PageHeader
         title={t("title")}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("season", { year: new Date().getFullYear() })}</p>}
+        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("season", { year: season })}</p>}
       />
 
       {availableSeries.length > 1 && (

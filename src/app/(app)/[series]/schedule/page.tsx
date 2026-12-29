@@ -3,6 +3,8 @@ import { getSeriesConfig } from "@/lib/series-config";
 import { RaceTimeline } from "@/components/race/RaceTimeline";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SeriesSubNav } from "@/components/series/SeriesSubNav";
+import { SeasonPicker } from "@/components/series/SeasonPicker";
+import { getScheduleSeason, parseSeason, seasonsUpTo } from "@/lib/season";
 import { notFound } from "next/navigation";
 import { getTranslations, getLocale } from "next-intl/server";
 import type { Metadata } from "next";
@@ -10,6 +12,7 @@ import type { Race } from "@/types/series";
 
 interface Props {
   params: Promise<{ series: string }>;
+  searchParams: Promise<{ year?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -19,8 +22,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${config?.name ?? slug} • ${t("title")}` };
 }
 
-export default async function SchedulePage({ params }: Props) {
+export default async function SchedulePage({ params, searchParams }: Props) {
   const { series: slug } = await params;
+  const { year: yearParam } = await searchParams;
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
 
@@ -30,7 +34,8 @@ export default async function SchedulePage({ params }: Props) {
     getLocale(),
   ]);
 
-  const year = new Date().getFullYear();
+  const latestSeason = await getScheduleSeason(slug);
+  const year = parseSeason(yearParam) ?? latestSeason;
 
   const subConfigs = (config.subSeries ?? [])
     .map((s) => getSeriesConfig(s))
@@ -72,9 +77,12 @@ export default async function SchedulePage({ params }: Props) {
 
       <SeriesSubNav slug={slug} color={config.color} active="schedule" />
 
+      <SeasonPicker basePath={`/${slug}/schedule`} seasons={seasonsUpTo(slug, latestSeason)} active={year} color={config.color} />
+
       {races.length > 0 ? (
         <RaceTimeline
           races={races}
+          season={year}
           series={config}
           subSeriesMap={subSeriesMap}
           subConfigs={subConfigs.filter((c) => c !== undefined) as NonNullable<typeof subConfigs[number]>[]}

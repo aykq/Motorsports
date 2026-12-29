@@ -19,19 +19,20 @@ function PodiumBadge({ position }: { position: number }) {
 
 export interface LastRacePodiumProps {
   race: Race;
+  season: number;
   slug: string;
   color: string;
   title: string;
   pointsAbbr: string;
 }
 
-export function LastRacePodium({ race, slug, color, title, pointsAbbr }: LastRacePodiumProps) {
+export function LastRacePodium({ race, season, slug, color, title, pointsAbbr }: LastRacePodiumProps) {
   const top3 = [...(race.results ?? [])].sort((a, b) => a.position - b.position).slice(0, 3);
   if (top3.length === 0) return null;
 
   return (
     <Link
-      href={`/${slug}/races/${race.round}`}
+      href={`/${slug}/races/${race.round}?year=${season}`}
       className="block bg-card rounded-xl border border-border overflow-hidden hover:border-white/20 transition-colors"
     >
       <div className="flex items-center justify-between px-4 py-2 border-b border-border">

@@ -1,5 +1,6 @@
 import { getCachedStandings, getCachedDrivers } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
+import { getStandingsSeason } from "@/lib/season";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { getF1Team } from "@/lib/f1-teams";
 import { TeamLogo } from "@/components/series/TeamLogo";
@@ -27,7 +28,7 @@ export default async function TeamsPage({ params }: Props) {
   if (!config || !config.available) notFound();
 
   const t = await getTranslations("teamsPage");
-  const year = new Date().getFullYear();
+  const year = await getStandingsSeason(slug);
   const [{ standings }, { drivers }] = await Promise.all([
     getCachedStandings(slug, year, "team"),
     getCachedDrivers(slug),

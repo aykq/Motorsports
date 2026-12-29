@@ -2,6 +2,8 @@ import { getCachedStandings } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SeriesSubNav } from "@/components/series/SeriesSubNav";
+import { SeasonPicker } from "@/components/series/SeasonPicker";
+import { getStandingsSeason, parseSeason, seasonsUpTo } from "@/lib/season";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
 import { getF1DriverImage } from "@/lib/adapters/f1/driver-images";
 import { TeamLogo } from "@/components/series/TeamLogo";
@@ -14,7 +16,7 @@ import type { Metadata } from "next";
 
 interface Props {
   params: Promise<{ series: string }>;
-  searchParams: Promise<{ cat?: string }>;
+  searchParams: Promise<{ cat?: string; year?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -41,15 +43,16 @@ function TeamBadge({ teamId, teamName }: { teamId?: string; teamName?: string })
 
 export default async function StandingsPage({ params, searchParams }: Props) {
   const { series: slug } = await params;
-  const { cat } = await searchParams;
+  const { cat, year: yearParam } = await searchParams;
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
 
   const t = await getTranslations("standingsPage");
-  const year = new Date().getFullYear();
   const subSeries = config.subSeries ?? [];
   const validCats = [slug, ...subSeries];
   const activeCat = validCats.includes(cat ?? "") ? (cat ?? slug) : slug;
+  const latestSeason = await getStandingsSeason(activeCat);
+  const year = parseSeason(yearParam) ?? latestSeason;
 
   const [{ standings: driverStandings }, { standings: teamStandings }] = await Promise.all([
     getCachedStandings(activeCat, year, "driver"),
@@ -67,6 +70,8 @@ export default async function StandingsPage({ params, searchParams }: Props) {
       />
 
       <SeriesSubNav slug={slug} color={config.color} active="standings" />
+
+      <SeasonPicker basePath={`/${slug}/standings`} seasons={seasonsUpTo(slug, latestSeason)} active={year} color={config.color} />
 
       {subSeries.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">

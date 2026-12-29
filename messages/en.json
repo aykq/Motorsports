@@ -129,7 +129,10 @@
     "standings": "Standings",
     "viewAll": "View All",
     "noData": "No data yet.",
-    "latestNews": "Latest News"
+    "latestNews": "Latest News",
+    "colPos": "Pos",
+    "colName": "Name",
+    "colPoints": "Pts"
   },
   "schedulePage": {
     "title": "Schedule",

@@ -23,6 +23,17 @@ const OpenF1SessionSchema = z.object({
   country_name: z.string(),
   location: z.string(),
   meeting_key: z.number(),
+  is_cancelled: z.boolean().nullable().optional(),
+});
+
+const OpenF1MeetingSchema = z.object({
+  meeting_key: z.number(),
+  meeting_name: z.string(),
+  circuit_key: z.number(),
+  circuit_short_name: z.string(),
+  country_name: z.string(),
+  location: z.string(),
+  is_cancelled: z.boolean().nullable().optional(),
 });
 
 const OpenF1DriverSchema = z.object({
@@ -65,6 +76,7 @@ const OpenF1RaceControlSchema = z.object({
 });
 
 export type OpenF1Session = z.infer<typeof OpenF1SessionSchema>;
+export type OpenF1Meeting = z.infer<typeof OpenF1MeetingSchema>;
 export type OpenF1Driver = z.infer<typeof OpenF1DriverSchema>;
 
 const FETCH_TIMEOUT_MS = 15_000;
@@ -117,6 +129,10 @@ export async function fetchOpenF1Sessions(year: number): Promise<OpenF1Session[]
   const data = await openF1Fetch(`/sessions?year=${year}`, z.array(OpenF1SessionSchema));
   sessionsCache.set(year, { at: Date.now(), data });
   return data;
+}
+
+export function fetchOpenF1Meetings(year: number): Promise<OpenF1Meeting[]> {
+  return openF1Fetch(`/meetings?year=${year}`, z.array(OpenF1MeetingSchema));
 }
 
 export async function fetchOpenF1Drivers(sessionKey: number): Promise<OpenF1Driver[]> {

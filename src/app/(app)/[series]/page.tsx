@@ -1,5 +1,6 @@
 import { getCachedSchedule, getCachedStandings, getCachedDrivers, getCachedNews } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
+import { getScheduleSeason, getStandingsSeason } from "@/lib/season";
 import { getCircuitPresentation } from "@/lib/circuit-data";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
 import { BackButton } from "@/components/layout/BackButton";
@@ -38,11 +39,12 @@ export default async function SeriesPage({ params }: Props) {
   const t = await getTranslations("seriesPage");
   const locale = await getLocale();
 
-  const year = new Date().getFullYear();
+  const [scheduleSeason, standingsSeason] = await Promise.all([getScheduleSeason(slug), getStandingsSeason(slug)]);
+  const standingsLabels = { posLabel: t("colPos"), nameLabel: t("colName"), ptsLabel: t("colPoints") };
   const [{ races }, { standings: driverStandings }, { standings: teamStandings }, { drivers }, news] = await Promise.all([
-    getCachedSchedule(slug, year),
-    getCachedStandings(slug, year, "driver"),
-    getCachedStandings(slug, year, "team"),
+    getCachedSchedule(slug, scheduleSeason),
+    getCachedStandings(slug, standingsSeason, "driver"),
+    getCachedStandings(slug, standingsSeason, "team"),
     getCachedDrivers(slug),
     getCachedNews(slug, 5),
   ]);
@@ -125,7 +127,9 @@ export default async function SeriesPage({ params }: Props) {
         {(top5Drivers.length > 0 || top5Teams.length > 0) && (
           <section className="mb-2">
             <div className="flex justify-between items-center mb-3">
-              <h3 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("standings")}</h3>
+              <h3 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
+                {t("standings")}{standingsSeason !== scheduleSeason && ` · ${standingsSeason}`}
+              </h3>
               <Link href={`/${slug}/standings`} className="text-xs hover:opacity-70 transition-opacity" style={{ color: config.color }}>
                 {t("viewAll")}
               </Link>
@@ -137,6 +141,7 @@ export default async function SeriesPage({ params }: Props) {
               </TabsList>
               <TabsContent value="driver" className="mt-0">
                 <StandingsTable
+                  {...standingsLabels}
                   color={config.color}
                   rows={top5Drivers.map((s) => {
                     const f1Team = slug === "f1" ? getF1TeamByName(s.driver?.team) : undefined;
@@ -152,6 +157,7 @@ export default async function SeriesPage({ params }: Props) {
               </TabsContent>
               <TabsContent value="team" className="mt-0">
                 <StandingsTable
+                  {...standingsLabels}
                   color={config.color}
                   rows={top5Teams.map((s) => {
                     const f1Team = slug === "f1"

@@ -1,5 +1,6 @@
 import { getCachedStandings, getCachedDrivers, getCachedSchedule } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
+import { getStandingsSeason } from "@/lib/season";
 import { getF1Team } from "@/lib/f1-teams";
 import { TeamLogo } from "@/components/series/TeamLogo";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { series: slug, id } = await params;
-  const year = new Date().getFullYear();
+  const year = await getStandingsSeason(slug);
   const [{ standings }, t] = await Promise.all([
     getCachedStandings(slug, year, "team"),
     getTranslations("teamsPage"),
@@ -38,7 +39,7 @@ export default async function TeamDetailPage({ params }: Props) {
   if (!config || !config.available) notFound();
 
   const t = await getTranslations("teamsPage");
-  const year = new Date().getFullYear();
+  const year = await getStandingsSeason(slug);
   const [{ standings: teamStandings }, { standings: driverStandings }, { drivers }, { races }] =
     await Promise.all([
       getCachedStandings(slug, year, "team"),
@@ -268,7 +269,7 @@ export default async function TeamDetailPage({ params }: Props) {
                 );
                 if (teamResults.length === 0) return null;
                 return (
-                  <Link key={race.round} href={`/${slug}/races/${race.round}`} className="block">
+                  <Link key={race.round} href={`/${slug}/races/${race.round}?year=${year}`} className="block">
                     <div className="rounded-lg bg-card border border-border px-3 py-2.5 hover:bg-accent/50 transition-colors">
                       <div className="flex items-center justify-between mb-1.5">
                         <p className="text-sm font-medium truncate">{race.name}</p>

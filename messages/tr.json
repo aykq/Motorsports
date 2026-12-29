@@ -129,7 +129,10 @@
     "standings": "Puan Tablosu",
     "viewAll": "Tümünü Gör",
     "noData": "Henüz veri yok.",
-    "latestNews": "Son Haberler"
+    "latestNews": "Son Haberler",
+    "colPos": "Sıra",
+    "colName": "Ad",
+    "colPoints": "Puan"
   },
   "schedulePage": {
     "title": "Takvim",

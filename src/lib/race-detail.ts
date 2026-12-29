@@ -182,6 +182,34 @@ function sprintSources(
   ];
 }
 
+const hasQualifyingTimes = (rows: QualifyingDriverResult[] | undefined) => !!rows?.some((r) => r.q1 || r.q2 || r.q3);
+
+// Jolpica fills these in hours after the race, when the session windows are already closed.
+async function refillLateData(season: number, race: Race, stored: RaceDetail): Promise<RaceDetail | null> {
+  const patch: Partial<RaceDetail> = {};
+
+  if (race.sessions.some((s) => s.type === "qualifying") && !hasQualifyingTimes(stored.qualifyingResults)) {
+    const { results, source } = await firstNonEmpty(
+      qualifyingSources("qualifying", undefined, season, race.round, race.name, () => getCachedDrivers("f1").then((r) => r.drivers))
+    );
+    if (hasQualifyingTimes(results)) {
+      patch.qualifyingResults = results;
+      if (isSessionComplete("qualifying", source, results)) patch.qualifyingComplete = true;
+    }
+  }
+
+  if (!stored.driverStandingsAfter?.length) {
+    const [drivers, teams] = await Promise.all([
+      jolpicaFetchRoundDriverStandings(season, race.round),
+      jolpicaFetchRoundTeamStandings(season, race.round),
+    ]);
+    if (drivers.length) patch.driverStandingsAfter = drivers;
+    if (teams.length) patch.teamStandingsAfter = teams;
+  }
+
+  return Object.keys(patch).length ? { ...stored, ...patch } : null;
+}
+
 function driverIdByCode(drivers: Driver[]): Map<string, string> {
   return new Map(drivers.flatMap((d) => (d.code ? [[d.code, d.id] as const] : [])));
 }
@@ -232,7 +260,7 @@ export async function syncRaceDetails(
       const isCompleted = race.status === "completed";
 
       // Fetch existing raw detail upfront — used for translation check and preserving completion flags
-      const rawDetail = await getRaceDetailRaw(slug, season, race.round);
+      let rawDetail = await getRaceDetailRaw(slug, season, race.round);
 
       // Missing = the session happened, its result is empty, and no fetch ever
       // succeeded (flag unset). A genuinely empty "fetched" session is left alone.
@@ -272,6 +300,13 @@ export async function syncRaceDetails(
           !missingStintsData &&
           !missingSprintResults
         ) {
+          const refilled = await refillLateData(season, race, rawDetail);
+          if (refilled) {
+            await setCachedRaceDetail(slug, season, race.round, refilled);
+            rawDetail = refilled;
+            synced++;
+          }
+
           // Practice driver ids are derived from race.results by car number and
           // written once; if race.results ids were later corrected, re-derive.
           const numberToDriverId = buildNumberToDriverIdMap([

@@ -22,28 +22,21 @@ async function fetchPage(url: string): Promise<string> {
   }
 }
 
-// circuitId → formula1.com/en/racing/{year}/{slug} — F1.com'un kendi slug'ları
-// ülke/pist ismiyle tutarlı değil (ör. "bahrain" slug'ı 2026'da Sepang'ın sayfasını
-// veriyor, "spain" Madrid'i veriyor), bu yüzden elle doğrulanıp tutulmalı.
-// Bahrain (Sakhir) ve Jeddah 2026'da harita almıyor çünkü bu slug'lar o pistlerin
-// sayfasına gitmiyor (bkz. sohbet geçmişi, 2026-08-03/04 curl doğrulaması).
-export const F1_RACE_URL_SLUGS: Record<string, string> = {
+// circuitId -> formula1.com/en/racing/{season}/{slug}
+const COMMON_SLUGS: Record<string, string> = {
   albert_park: "australia",
   shanghai: "china",
   suzuka: "japan",
   miami: "miami",
   villeneuve: "canada",
   monaco: "monaco",
-  catalunya: "barcelona-catalunya",
   red_bull_ring: "austria",
   silverstone: "great-britain",
   spa: "belgium",
   hungaroring: "hungary",
-  zandvoort: "netherlands",
   monza: "italy",
   madring: "spain",
   baku: "azerbaijan",
-  sepang: "bahrain",
   marina_bay: "singapore",
   americas: "united-states",
   rodriguez: "mexico",
@@ -52,6 +45,13 @@ export const F1_RACE_URL_SLUGS: Record<string, string> = {
   losail: "qatar",
   yas_marina: "united-arab-emirates",
 };
+
+// A slug can point at another circuit each year: "bahrain" was Sepang in 2026 and is Sakhir again from 2027.
+export function f1RaceUrlSlugs(season: number): Record<string, string> {
+  return season <= 2026
+    ? { ...COMMON_SLUGS, catalunya: "barcelona-catalunya", zandvoort: "netherlands", sepang: "bahrain" }
+    : { ...COMMON_SLUGS, bahrain: "bahrain", jeddah: "saudi-arabia", istanbul: "turkey", portimao: "portugal" };
+}
 
 function parseKm(text: string): number | null {
   const m = text.match(/[\d.]+/);
@@ -67,7 +67,7 @@ export async function scrapeF1CircuitData(
   circuitId: string,
   season: number
 ): Promise<ScrapedCircuitData | null> {
-  const slug = F1_RACE_URL_SLUGS[circuitId];
+  const slug = f1RaceUrlSlugs(season)[circuitId];
   if (!slug) return null;
 
   try {

@@ -20,7 +20,7 @@ vi.mock("@/lib/adapters", async (importOriginal) => {
   return { ...actual, getAdapter: (slug: string) => m.adapter ?? actual.getAdapter(slug) };
 });
 vi.mock("@/lib/adapters/f1/circuit-scraper", () => ({
-  F1_RACE_URL_SLUGS: { monza: "italy" },
+  f1RaceUrlSlugs: () => ({ monza: "italy" }),
   scrapeF1CircuitData: m.scrapeF1CircuitData,
 }));
 vi.mock("@/lib/adapters/f1/circuit-history-scraper", () => ({
@@ -165,6 +165,18 @@ describe("syncSeries with partly failing sources", () => {
       await syncScheduleOnly("motogp", 2026);
       expect(storedRace("motogp", 2)).toMatchObject({ status: "upcoming", missingSince: NOW });
     }
+  });
+
+  it("does not cancel an upcoming season when only its first rounds are published", async () => {
+    for (const round of [1, 2, 3, 4, 5]) await seedRace("motogp", makeRace({ round, date: at((100 + round) * 24 * HOUR) }), 2027);
+    fakeAdapter({ fetchSchedule: async () => [makeRace({ round: 1, date: at(101 * 24 * HOUR) })] });
+
+    await syncScheduleOnly("motogp", 2027);
+    vi.setSystemTime(NOW + 30 * MINUTE);
+    await syncScheduleOnly("motogp", 2027);
+
+    const statuses = tableRows(cachedRaces).filter((r) => r.season === 2027).map((r) => (r.data as { status: string }).status);
+    expect(statuses).toEqual(Array(5).fill("upcoming"));
   });
 
   it("starts counting again when the round came back in between", async () => {

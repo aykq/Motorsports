@@ -1,5 +1,6 @@
 import { getCachedDrivers, getCachedScheduleMultiYear, getCachedStandings } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
+import { getStandingsSeason } from "@/lib/season";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
 import { getMotoGPTeam, getMotoGPTeamByName } from "@/lib/motogp-teams";
 import { notFound } from "next/navigation";
@@ -36,7 +37,7 @@ export default async function DriverDetailPage({ params }: Props) {
   if (!config || !config.available) notFound();
 
   const t = await getTranslations("driversPage");
-  const year = new Date().getFullYear();
+  const year = await getStandingsSeason(slug);
   const subSeries = config.subSeries ?? [];
   const [{ drivers: mainDrivers }, subDriverResults, { standings: driverStandings }, races] =
     await Promise.all([

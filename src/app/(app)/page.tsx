@@ -3,6 +3,7 @@ import { SERIES_LIST, isSeriesVisible } from "@/lib/series-config";
 import { getShowNonF1Series } from "@/lib/app-settings";
 import { getCircuitPresentation } from "@/lib/circuit-data";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
+import { getScheduleSeason, getStandingsSeason } from "@/lib/season";
 import { getNextRace, getLastCompletedRace, getTopDriversWithPoints } from "@/lib/home-hub";
 import { formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
 import { SeriesHubWidgets } from "@/components/calendar/SeriesHubWidgets";
@@ -21,7 +22,6 @@ function getRaceSessionDate(race: { sessions: { type: string; date: string }[]; 
 }
 
 export default async function CalendarPage() {
-  const year = new Date().getFullYear();
   const showNonF1Series = await getShowNonF1Series();
   const allAvailableSeries = SERIES_LIST.filter(
     (s) => s.available && isSeriesVisible(s, showNonF1Series)
@@ -31,7 +31,7 @@ export default async function CalendarPage() {
 
   const allRacesNested = await Promise.all(
     allAvailableSeries.map(async (series) => {
-      const { races } = await getCachedSchedule(series.slug, year);
+      const { races } = await getCachedSchedule(series.slug, await getScheduleSeason(series.slug));
       return races.map((r): CalendarRace => ({
         ...r,
         seriesSlug: series.slug,
@@ -43,6 +43,7 @@ export default async function CalendarPage() {
   );
 
   const allRaces = allRacesNested.flat();
+  const season = await getScheduleSeason(allAvailableSeries[0]?.slug ?? "f1");
 
   const seriesCountdowns: SeriesCountdownInfo[] = filterSeries.map((series) => {
     const seriesRaces = allRacesNested[allAvailableSeries.indexOf(series)] ?? [];
@@ -68,19 +69,24 @@ export default async function CalendarPage() {
   if (allAvailableSeries.length === 1) {
     const series = allAvailableSeries[0];
     const seriesRaces = allRacesNested[0] ?? [];
+    const standingsSeason = await getStandingsSeason(series.slug);
 
-    const [tSeries, tCalendar, tPoints, locale, { standings: driverStandings }, { standings: teamStandings }, { drivers }] = await Promise.all([
+    const [tSeries, tCalendar, tPoints, locale, { standings: driverStandings }, { standings: teamStandings }, { drivers }, { races: standingsRaces }] = await Promise.all([
       getTranslations("seriesPage"),
       getTranslations("calendar"),
       getTranslations("standingsPage"),
       getLocale(),
-      getCachedStandings(series.slug, year, "driver"),
-      getCachedStandings(series.slug, year, "team"),
+      getCachedStandings(series.slug, standingsSeason, "driver"),
+      getCachedStandings(series.slug, standingsSeason, "team"),
       getCachedDrivers(series.slug),
+      getCachedSchedule(series.slug, standingsSeason),
     ]);
 
     const nextRace = getNextRace(seriesRaces);
-    const lastRace = getLastCompletedRace(seriesRaces);
+    const currentLastRace = getLastCompletedRace(seriesRaces);
+    const lastRace = currentLastRace ?? getLastCompletedRace(standingsRaces);
+    const lastRaceSeason = currentLastRace ? season : standingsSeason;
+    const seasonSuffix = standingsSeason === season ? "" : ` · ${standingsSeason}`;
     const topDrivers = getTopDriversWithPoints(driverStandings, drivers, 5);
 
     const teamStandingsRows: StandingsRow[] = teamStandings.slice(0, 5).map((s) => {
@@ -106,6 +112,7 @@ export default async function CalendarPage() {
         circuitPhotoUrl={circuitPhotoUrl}
         circuitCoords={circuitCoords}
         lastRace={lastRace}
+        lastRaceSeason={lastRaceSeason}
         topDrivers={topDrivers}
         teamStandingsRows={teamStandingsRows}
         labels={{
@@ -113,9 +120,9 @@ export default async function CalendarPage() {
           viewDetails: tSeries("viewDetails"),
           schedule: tSeries("schedule"),
           weekend: nextRace ? formatRaceWeekend(nextRace, locale) : "",
-          lastRaceTitle: tCalendar("lastRace"),
-          driversTitle: tSeries("drivers"),
-          teamsTitle: tSeries("teams"),
+          lastRaceTitle: tCalendar("lastRace") + (lastRaceSeason === season ? "" : ` · ${lastRaceSeason}`),
+          driversTitle: tSeries("drivers") + seasonSuffix,
+          teamsTitle: tSeries("teams") + seasonSuffix,
           viewAll: tSeries("viewAll"),
           pointsAbbr: tPoints("pointsAbbr"),
           posLabel: tCalendar("posLabel"),
@@ -132,6 +139,7 @@ export default async function CalendarPage() {
       seriesCountdowns={seriesCountdowns}
       availableSeries={filterSeries}
       seriesHub={seriesHub}
+      season={season}
     />
   );
 }
