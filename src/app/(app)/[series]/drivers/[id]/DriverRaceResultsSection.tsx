@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { outLabel } from "@/lib/result-status";
 import { useTranslations } from "next-intl";
 import type { RaceResult, RaceWithYear } from "@/types/series";
 
@@ -17,12 +18,11 @@ interface Props {
   raceResults: RaceResultEntry[];
 }
 
-function positionBadge(pos: number, status: string) {
-  const isDNF = status !== "Finished" && !/^\+/.test(status) && status !== "";
-  if (isDNF)
+function positionBadge(pos: number, out: string | null) {
+  if (out)
     return (
       <span className="w-10 text-center text-xs font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 shrink-0">
-        DNF
+        {out}
       </span>
     );
   if (pos === 1)
@@ -51,19 +51,17 @@ function positionBadge(pos: number, status: string) {
 }
 
 function RaceRow({ slug, race, result }: { slug: string } & RaceResultEntry) {
-  const isFinished = result.status === "Finished" || /^\+/.test(result.status) || result.status === "";
-  const isDNS = result.status === "Did not start" || result.status === "DNS";
-  const isDNF = !isFinished;
+  const out = outLabel(result.status, result.gap);
 
   return (
     <Link
       href={`/${slug}/races/${race.round}?year=${race.raceYear}`}
       className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-card border border-border text-sm hover:bg-accent/50 transition-colors"
     >
-      {positionBadge(result.position, result.status)}
+      {positionBadge(result.position, out)}
       <span className="flex-1 truncate">{race.name}</span>
-      {isDNF ? (
-        <span className="text-xs shrink-0 text-red-400 font-semibold">{isDNS ? "DNS" : "DNF"}</span>
+      {out ? (
+        <span className="text-xs shrink-0 text-red-400 font-semibold">{out}</span>
       ) : (
         <div className="flex items-center gap-2 shrink-0">
           {(result.gap ?? result.time) && (
