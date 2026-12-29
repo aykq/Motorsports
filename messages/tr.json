@@ -8,7 +8,19 @@
     "settings": "Ayarlar",
     "admin": "Yönetim"
   },
+  "notificationInvite": {
+    "title": "Seansları kaçırma",
+    "text": "F1 seanslarından önce ve sonuçlar çıkınca bildirim al.",
+    "enable": "Bildirimleri aç",
+    "dismiss": "Şimdi değil",
+    "enabled": "Bildirimler açıldı.",
+    "settings": "Hangi seanslar için geleceğini seç",
+    "failed": "Bildirimler açılamadı. Tarayıcının bildirim iznini kontrol et."
+  },
   "newsPage": {
+    "searchPlaceholder": "Haberlerde ara",
+    "clearSearch": "Aramayı temizle",
+    "noResults": "\"{query}\" için haber bulunamadı.",
     "title": "Haberler",
     "allSeries": "Tüm Seriler",
     "noNews": "Henüz haber yok. Admin panelden sync edin.",

@@ -1,6 +1,6 @@
-import { getAllCachedNews } from "@/lib/cache";
+import { getAllCachedNews, getCachedSchedule, searchNews } from "@/lib/cache";
 import { requireAdmin } from "@/lib/admin-guard";
-import { getCachedSchedule } from "@/lib/cache";
+import { getShowNonF1Series } from "@/lib/app-settings";
 import { getScheduleSeason } from "@/lib/season";
 import { latestSpoilerKey, RESULT_SESSIONS } from "@/lib/spoilers";
 import { getSpoilerFilter } from "@/lib/viewer";
@@ -9,15 +9,18 @@ import { getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 import { NewsListSection } from "./NewsListSection";
 import { NewsFreshnessBadge } from "./NewsFreshnessBadge";
+import { NewsSearch } from "@/components/news/NewsSearch";
 import { NewsSyncButton } from "@/components/news/NewsSyncButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 export const metadata: Metadata = { title: "Haberler" };
 
-export default async function NewsPage() {
+export default async function NewsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const { q } = await searchParams;
+  const query = (Array.isArray(q) ? q[0] : q ?? "").trim().slice(0, 80);
   const t = await getTranslations("newsPage");
   const [news, adminId] = await Promise.all([
-    getAllCachedNews(50),
+    query ? searchNews(query, (await getShowNonF1Series()) ? undefined : "f1") : getAllCachedNews(50),
     requireAdmin(),
   ]);
   const isAdmin = !!adminId;
@@ -29,16 +32,17 @@ export default async function NewsPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-5">
       <PageHeader title={t("title")} action={isAdmin && <NewsSyncButton />} />
-      <NewsFreshnessBadge key={displayedKey} displayedIds={displayedIds} />
+      <NewsSearch query={query} />
+      {!query && <NewsFreshnessBadge key={displayedKey} displayedIds={displayedIds} />}
 
       {news.length === 0 && (
         <p className="text-sm text-muted-foreground text-center py-16">
-          {t("noNews")}
+          {query ? t("noResults", { query }) : t("noNews")}
         </p>
       )}
 
       <SpoilerGate spoilerKey={spoiler && `news-${spoiler}`} label={tSpoiler("news")}>
-        <NewsListSection news={news} />
+        <NewsListSection key={query} news={news} />
       </SpoilerGate>
     </div>
   );

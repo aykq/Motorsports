@@ -10,11 +10,12 @@ interface UseNotificationsReturn {
   isSupported: boolean;
   isSecureContext: boolean;
   isSubscribed: boolean;
+  /** False until the browser has told us whether this device is subscribed. */
+  isReady: boolean;
   subscription: PushSubscription | null;
   enabledSeries: string[];
   sessionPreferences: Record<string, string[]>;
-  requestPermission: () => Promise<boolean>;
-  subscribe: () => Promise<boolean>;
+  enable: () => Promise<boolean>;
   unsubscribe: () => Promise<boolean>;
   toggleSeries: (seriesSlug: string) => Promise<void>;
   toggleSessionType: (seriesSlug: string, sessionType: string) => Promise<void>;
@@ -23,6 +24,7 @@ interface UseNotificationsReturn {
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 const STORAGE_KEY = "motorsports:notification_series";
 const PREFS_STORAGE_KEY = "motorsports:notification_session_prefs";
+const DEFAULT_SERIES = ["f1"];
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -81,6 +83,7 @@ export function useNotifications(): UseNotificationsReturn {
   const [isSupported, setIsSupported] = useState(false);
   const [isSecureContext, setIsSecureContext] = useState(true);
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
+  const [isReady, setIsReady] = useState(false);
   const [enabledSeries, setEnabledSeriesRaw] = useState<string[]>([]);
   const [sessionPreferences, setSessionPreferencesRaw] = useState<Record<string, string[]>>({});
 
@@ -112,6 +115,7 @@ export function useNotifications(): UseNotificationsReturn {
     navigator.serviceWorker.ready.then((reg) => {
       reg.pushManager.getSubscription().then(async (sub) => {
         setSubscription(sub);
+        setIsReady(true);
         if (!sub) return;
 
         try {
@@ -146,15 +150,12 @@ export function useNotifications(): UseNotificationsReturn {
     });
   }, [isSupported, setEnabledSeries, setSessionPreferences]);
 
-  const requestPermission = useCallback(async (): Promise<boolean> => {
+  const enable = useCallback(async (): Promise<boolean> => {
     if (!isSupported) return false;
-    const result = await Notification.requestPermission();
-    setPermission(result as NotificationPermission);
-    return result === "granted";
-  }, [isSupported]);
-
-  const subscribe = useCallback(async (): Promise<boolean> => {
-    if (!isSupported || permission !== "granted") return false;
+    const result = (await Notification.requestPermission()) as NotificationPermission;
+    setPermission(result);
+    if (result !== "granted") return false;
+    const series = enabledSeries.length ? enabledSeries : DEFAULT_SERIES;
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
@@ -162,22 +163,24 @@ export function useNotifications(): UseNotificationsReturn {
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as unknown as ArrayBuffer,
       });
       const json = sub.toJSON();
-      await fetch("/api/notifications/subscribe", {
+      const res = await fetch("/api/notifications/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           endpoint: sub.endpoint,
           keys: json.keys,
-          seriesEnabled: enabledSeries,
+          seriesEnabled: series,
           sessionPreferences,
         }),
       });
+      if (!res.ok) return false;
       setSubscription(sub);
+      setEnabledSeries(series);
       return true;
     } catch {
       return false;
     }
-  }, [isSupported, permission, enabledSeries, sessionPreferences]);
+  }, [isSupported, enabledSeries, sessionPreferences, setEnabledSeries]);
 
   const unsubscribe = useCallback(async (): Promise<boolean> => {
     if (!subscription) return false;
@@ -239,11 +242,11 @@ export function useNotifications(): UseNotificationsReturn {
     isSupported,
     isSecureContext,
     isSubscribed: subscription !== null,
+    isReady,
     subscription,
     enabledSeries,
     sessionPreferences,
-    requestPermission,
-    subscribe,
+    enable,
     unsubscribe,
     toggleSeries,
     toggleSessionType,
