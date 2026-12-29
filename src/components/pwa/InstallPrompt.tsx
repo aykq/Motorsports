@@ -7,7 +7,30 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 const STORAGE_KEY = "pwa-install-dismissed";
-const SESSION_KEY = "pwa-install-snoozed";
+const SNOOZE_KEY = "pwa-install-snoozed-until";
+const SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
+
+function mayAsk(): boolean {
+  try {
+    return !localStorage.getItem(STORAGE_KEY) && Number(localStorage.getItem(SNOOZE_KEY) ?? 0) <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
+/** The first refusal keeps the prompt away for 30 days, the second one for good. */
+function rememberRefusal() {
+  try {
+    if (localStorage.getItem(SNOOZE_KEY)) localStorage.setItem(STORAGE_KEY, "1");
+    else localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS));
+  } catch {}
+}
+
+function neverAskAgain() {
+  try {
+    localStorage.setItem(STORAGE_KEY, "1");
+  } catch {}
+}
 
 // "ios" → manual share sheet · "prompt" → native install (Chromium mobile+desktop)
 // "desktop" → manual hint for desktop browsers without beforeinstallprompt
@@ -32,15 +55,16 @@ export function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
-    if (localStorage.getItem(STORAGE_KEY)) return;
-    if (sessionStorage.getItem(SESSION_KEY)) return;
+    if (!mayAsk()) return;
 
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as { standalone?: boolean }).standalone === true;
     if (isStandalone) return;
 
+    // The browser can send beforeinstallprompt again on the same page, also after a refusal.
     const reveal = () => {
+      if (!mayAsk()) return;
       setShow(true);
       setTimeout(() => setVisible(true), 50);
     };
@@ -67,13 +91,15 @@ export function InstallPrompt() {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       setPlatform("prompt");
+      clearTimeout(showTimer);
       showTimer = setTimeout(reveal, 2000);
     };
     window.addEventListener("beforeinstallprompt", handler);
+    window.addEventListener("appinstalled", neverAskAgain);
 
-    // Desktop browsers that never fire beforeinstallprompt (Safari, Firefox) →
-    // show a manual install hint instead.
-    if (isDesktop) {
+    // Desktop browsers without beforeinstallprompt (Safari, Firefox) → show a
+    // manual install hint instead. Chromium stays silent when already installed.
+    if (isDesktop && !("onbeforeinstallprompt" in window)) {
       fallbackTimer = setTimeout(() => {
         if (!captured) {
           setPlatform("desktop");
@@ -84,24 +110,29 @@ export function InstallPrompt() {
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", neverAskAgain);
       if (showTimer) clearTimeout(showTimer);
       if (fallbackTimer) clearTimeout(fallbackTimer);
     };
   }, []);
 
-  const remindLater = () => {
+  const close = () => {
     setVisible(false);
-    sessionStorage.setItem(SESSION_KEY, "1");
     setTimeout(() => setShow(false), 300);
+  };
+
+  const refuse = () => {
+    rememberRefusal();
+    close();
   };
 
   const install = async () => {
     if (!deferredPrompt) return;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") localStorage.setItem(STORAGE_KEY, "1");
-    setVisible(false);
-    setTimeout(() => setShow(false), 300);
+    if (outcome === "accepted") neverAskAgain();
+    else rememberRefusal();
+    close();
   };
 
   if (!show || !platform) return null;
@@ -132,7 +163,7 @@ export function InstallPrompt() {
               <span>{t("iosInstruction")}</span>
               <Plus className="w-3.5 h-3.5 shrink-0 text-foreground ml-auto" />
             </div>
-            <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={remindLater}>
+            <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={refuse}>
               {t("gotIt")}
             </Button>
           </>
@@ -142,13 +173,13 @@ export function InstallPrompt() {
               <Download className="w-3.5 h-3.5 shrink-0 text-foreground" />
               <span>{t("desktopInstruction")}</span>
             </div>
-            <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={remindLater}>
+            <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={refuse}>
               {t("gotIt")}
             </Button>
           </>
         ) : (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" onClick={remindLater}>
+            <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" onClick={refuse}>
               {t("notNow")}
             </Button>
             <Button
