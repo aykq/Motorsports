@@ -242,6 +242,8 @@ const F1_CIRCUIT_PHOTOS: Record<string, string> = {
   losail:        "/f1/circuits/qatar.webp",
   yas_marina:    "/f1/circuits/abu-dhabi.webp",
   sepang:        "/f1/circuits/sepang.webp",
+  istanbul:      "/f1/circuits/istanbul.webp",
+  portimao:      "/f1/circuits/portimao.webp",
 };
 
 export function getF1CircuitPhotoUrl(circuitId: string): string | null {
