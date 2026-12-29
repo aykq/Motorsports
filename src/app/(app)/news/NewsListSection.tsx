@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { getSeriesConfig } from "@/lib/series-config";
-import type { NewsItem } from "@/lib/cache";
+import type { NewsListItem } from "@/lib/cache";
 
 function timeAgo(date: Date | null, t: ReturnType<typeof useTranslations>): string {
   if (!date) return "";
@@ -19,7 +19,7 @@ function timeAgo(date: Date | null, t: ReturnType<typeof useTranslations>): stri
   return t("timeDays", { d: Math.floor(h / 24) });
 }
 
-export function NewsListSection({ news }: { news: NewsItem[] }) {
+export function NewsListSection({ news }: { news: NewsListItem[] }) {
   const t = useTranslations("newsPage");
   const [prevNews, setPrevNews] = useState(news);
   const [newIndexMap, setNewIndexMap] = useState(new Map<string, number>());

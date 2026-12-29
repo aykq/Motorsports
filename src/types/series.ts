@@ -189,7 +189,6 @@ export interface RaceDetail {
   sprintQualiComplete?: boolean;
   raceDataComplete?: boolean;
   sprintComplete?: boolean;
-  // Good enough to notify about; *Complete still waits for the official source.
   qualifyingReady?: boolean;
   sprintReady?: boolean;
 }

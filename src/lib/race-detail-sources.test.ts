@@ -51,7 +51,7 @@ vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 
 import { resetDb } from "@/test/fake-db";
 import { HOUR, NOW, at, emptyDetail, makeRace, seedDetail, storedDetail, seedRace, storedRace } from "@/test/fixtures";
-import { syncActiveSessionData, syncPendingRaceControl, syncRaceDetails } from "./race-detail";
+import { refetchRaceDetail, syncActiveSessionData, syncPendingRaceControl, syncRaceDetails } from "./race-detail";
 import { f1Adapter } from "./adapters/f1";
 import { POST as sessionSync } from "@/app/api/cron/session-sync/route";
 import type { Race, RaceDetail, RaceResult } from "@/types/series";
@@ -209,6 +209,25 @@ describe("syncRaceDetails", () => {
     await settle(syncRaceDetails("f1", 2026, [completedRace()]));
 
     expect(storedDetail(1)?.sprintComplete).toBe(true);
+  });
+});
+
+describe("refetchRaceDetail", () => {
+  it("replaces what the sources deliver and keeps the rest", async () => {
+    await seedRace("f1", completedRace({ results: rows(20) }));
+    await seedDetail(1, weekendDetail());
+    m.jolpica.jolpicaFetchQualifyingResults.mockResolvedValue(rows(22));
+
+    expect(await settle(refetchRaceDetail(2026, 1))).toBe(true);
+    expect(storedDetail(1)?.qualifyingResults).toHaveLength(22);
+    expect(storedDetail(1)?.practice1Results).toHaveLength(20);
+  });
+
+  it("refuses a race that has not finished", async () => {
+    await seedRace("f1", makeRace());
+
+    expect(await settle(refetchRaceDetail(2026, 1))).toBe(false);
+    expect(storedDetail(1)).toBeUndefined();
   });
 });
 

@@ -7,6 +7,7 @@ import { AdminPanel } from "./AdminPanel";
 import { getRecentNotificationsAction, getErrorLogAction, getErrorLogSourcesAction, getErrorLogBadgeCountAction } from "./actions";
 import { getTranslations } from "next-intl/server";
 import { getShowNonF1Series } from "@/lib/app-settings";
+import { getLatestRacedSeason, seasonsUpTo } from "@/lib/season";
 import { ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 
@@ -87,7 +88,7 @@ export default async function AdminPage() {
 
   const [
     lastSyncTimes, initialUsers, stats, initialNotifications, showNonF1Series,
-    initialErrorLogs, errorLogSources, errorLogBadgeCount,
+    initialErrorLogs, errorLogSources, errorLogBadgeCount, latestSeason,
   ] = await Promise.all([
     getLastSyncTimes(),
     getInitialUsers(),
@@ -97,12 +98,15 @@ export default async function AdminPage() {
     getErrorLogAction({ limit: 20 }),
     getErrorLogSourcesAction(),
     getErrorLogBadgeCountAction(),
+    getLatestRacedSeason("f1"),
   ]);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-4">
       <PageHeader title={t("title")} icon={<ShieldAlert className="w-5 h-5 text-muted-foreground" />} />
       <AdminPanel
+        currentUserId={adminId}
+        seasons={seasonsUpTo("f1", latestSeason)}
         stats={stats}
         lastSyncTimes={lastSyncTimes}
         initialUsers={initialUsers}

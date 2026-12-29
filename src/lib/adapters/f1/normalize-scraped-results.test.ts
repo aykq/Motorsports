@@ -21,7 +21,7 @@ function scraped(over: Partial<RaceResult>): RaceResult {
 }
 
 describe("normalizeScrapedResults", () => {
-  it("replaces the scraped driver id with the canonical one by number", () => {
+  it("replaces the scraped driver id with the canonical one", () => {
     const [r] = normalizeScrapedResults([scraped({})], roster);
     expect(r.driverId).toBe("russell");
   });
@@ -37,17 +37,16 @@ describe("normalizeScrapedResults", () => {
     expect(r.teamId).toBe("mercedes");
   });
 
-  it("leaves a result untouched when its number is not on the roster", () => {
+  it("leaves a result untouched when the driver is not on the roster", () => {
     const input = scraped({ driverId: "jack-doohan", driverName: "J. Doohan", driverNumber: 7 });
     const [r] = normalizeScrapedResults([input], roster);
     expect(r.driverId).toBe("jack-doohan");
     expect(r.driverName).toBe("J. Doohan");
   });
 
-  it("leaves a result untouched when it has no driver number", () => {
-    const input = scraped({ driverNumber: undefined });
-    const [r] = normalizeScrapedResults([input], roster);
-    expect(r.driverId).toBe("george-russell");
+  it("does not need a driver number", () => {
+    const [r] = normalizeScrapedResults([scraped({ driverNumber: undefined })], roster);
+    expect(r.driverId).toBe("russell");
   });
 
   it("keeps every other field as scraped", () => {

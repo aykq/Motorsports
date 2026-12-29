@@ -213,7 +213,6 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail): P
   return Object.keys(patch).length ? { ...stored, ...patch } : null;
 }
 
-// Without this the results only reach the race page with the next half-hourly sync.
 async function fetchFinishedRaceResults(season: number, race: Race, getRoster: () => Promise<Driver[]>): Promise<RaceResult[]> {
   const label = (source: string) => `${season}/${race.round} race ${source}`;
   const { results } = await firstNonEmpty<RaceResult>([
@@ -604,6 +603,26 @@ export async function refetchActiveWeekendSessions(season: number): Promise<numb
     if (await syncActiveSessionData("f1", season, race, { ignoreWindow: true })) synced++;
   }
   return synced;
+}
+
+export async function refetchRaceDetail(season: number, round: number): Promise<boolean> {
+  const { races } = await getCachedSchedule("f1", season);
+  const race = races.find((r) => r.round === round && r.status === "completed");
+  if (!race) return false;
+
+  const stored = await getRaceDetailRaw("f1", season, round);
+  const fresh = await fetchF1RaceDetail(season, round, race, true);
+  const merged = mergeFetchedRaceDetail(stored, fresh);
+  for (const key of Object.keys(stored ?? {}) as (keyof RaceDetail)[]) {
+    const [before, after] = [stored![key], merged[key]];
+    if (Array.isArray(before) && before.length && Array.isArray(after) && !after.length) Object.assign(merged, { [key]: before });
+  }
+  const sameEvents = stored?.raceControl.length === merged.raceControl.length;
+  merged.raceControlTr = sameEvents
+    ? stored!.raceControlTr
+    : await translateRaceControlMessages(merged.raceControl.map((e) => e.message));
+  await setCachedRaceDetail("f1", season, round, merged);
+  return true;
 }
 
 const RACE_CONTROL_CATCHUP_WINDOW_MS = 6 * 60 * 60 * 1000;

@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { users, accounts } from "@/db/schema";
+import { users, accounts, pushSubscriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -39,6 +39,9 @@ export async function POST(req: Request) {
   }
 
   const { userId, action } = parsed.data;
+  if (userId === adminId && action !== "approve") {
+    return NextResponse.json({ error: "Cannot change your own account" }, { status: 400 });
+  }
 
   if (action === "delete") {
     await db.delete(users).where(eq(users.id, userId));
@@ -49,6 +52,7 @@ export async function POST(req: Request) {
       columns: { email: true, status: true },
     });
     await db.update(users).set({ status: statusMap[action] }).where(eq(users.id, userId));
+    if (action !== "approve") await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
     broadcastUserStatus(userId, { status: statusMap[action] });
 
     if (action === "approve" && current?.email && current.status === "pending") {
