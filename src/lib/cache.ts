@@ -228,11 +228,20 @@ export const getCachedDrivers = cache(async (
   return { drivers, fresh };
 });
 
+// Below a full grid the list is partial, and nobody may be dropped because of it.
+const F1_FULL_GRID = 20;
+
 export async function setCachedDrivers(
   slug: string,
   drivers: Driver[]
 ): Promise<void> {
   if (!drivers.length) return;
+  if (slug === "f1" && drivers.length >= F1_FULL_GRID) {
+    const listed = new Set(drivers.map((d) => d.id));
+    const stored = await db.query.cachedDrivers.findMany({ where: eq(cachedDrivers.seriesSlug, slug) });
+    const departed = stored.filter((r) => !listed.has(r.driverId)).map((r) => r.id);
+    if (departed.length) await db.delete(cachedDrivers).where(inArray(cachedDrivers.id, departed));
+  }
   await db
     .insert(cachedDrivers)
     .values(
@@ -352,6 +361,7 @@ export async function setCachedRaceDetail(
 // ─── News ─────────────────────────────────────────────────────────────────────
 
 export type NewsItem = typeof cachedNews.$inferSelect;
+export type NewsListItem = Omit<NewsItem, "content">;
 
 // No unstable_cache here: the list is a single indexed query and the page is
 // already dynamic (auth cookies). Cross-request caching only bought staleness —
@@ -359,9 +369,10 @@ export type NewsItem = typeof cachedNews.$inferSelect;
 // first reader after each 2-hourly scrape got served the stale list. React
 // cache() still dedups repeat calls within one request (e.g. the detail page
 // reads by id in both generateMetadata and the component).
-export const getCachedNews = cache(async (slug: string, limit = 10): Promise<NewsItem[]> => {
+export const getCachedNews = cache(async (slug: string, limit = 10): Promise<NewsListItem[]> => {
   try {
     return await db.query.cachedNews.findMany({
+      columns: { content: false },
       where: eq(cachedNews.seriesSlug, slug),
       orderBy: (t, { desc }) => [desc(t.publishedAt)],
       limit,
@@ -371,9 +382,10 @@ export const getCachedNews = cache(async (slug: string, limit = 10): Promise<New
   }
 });
 
-export const getAllCachedNews = cache(async (limit = 30): Promise<NewsItem[]> => {
+export const getAllCachedNews = cache(async (limit = 30): Promise<NewsListItem[]> => {
   try {
     return await db.query.cachedNews.findMany({
+      columns: { content: false },
       orderBy: (t, { desc }) => [desc(t.publishedAt)],
       limit,
     });

@@ -7,11 +7,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
   RefreshCw, Trash2, Bell, Settings, CheckCircle, XCircle,
-  Loader2, Users, ShieldCheck, Hand, Cpu, ChevronDown, Clock, Link as LinkIcon,
+  Loader2, Users, Hand, Cpu, ChevronDown, Clock, Link as LinkIcon,
   AlertTriangle, AlertCircle,
 } from "lucide-react";
 import {
-  syncSeriesAction, clearRaceDetailAction, sendTestNotifAction,
+  syncSeriesAction, refetchRaceDetailAction, sendTestNotifAction,
   clearDriverCacheAction, getRecentNotificationsAction, type RecentNotification,
   syncF1ScheduleAction, syncF1DriverStandingsAction, syncF1TeamStandingsAction,
   syncF1DriversAction, syncF1CircuitsAction, setNonF1VisibilityAction,
@@ -33,10 +33,11 @@ const SERIES_COLOR: Record<string, string> = {
   moto3: "#fbbf24", gt3: "#22c55e", gt4: "#eab308", "carrera-cup": "#a855f7",
 };
 
-function syncDotColor(lastSync: string | null): string {
+function syncDotColor(lastSync: string | null, hidden: boolean): string {
+  if (hidden) return "#71717a";
   if (!lastSync) return "#ef4444";
   const diff = Date.now() - new Date(lastSync).getTime();
-  if (diff < 60 * 60 * 1000) return "#22c55e";
+  if (diff < 7 * 60 * 60 * 1000) return "#22c55e";
   if (diff < 24 * 60 * 60 * 1000) return "#f59e0b";
   return "#ef4444";
 }
@@ -67,7 +68,7 @@ let toastId = 0;
 
 interface AdminUser {
   id: string; name: string | null; email: string | null;
-  image: string | null; status: string; createdAt: string; provider: string | null;
+  image: string | null; status: string; role: string; createdAt: string; provider: string | null;
 }
 
 interface Stats {
@@ -79,6 +80,8 @@ interface Stats {
 }
 
 interface Props {
+  currentUserId: string;
+  seasons: number[];
   stats: Stats;
   lastSyncTimes: Record<string, string | null>;
   initialUsers: AdminUser[];
@@ -100,7 +103,7 @@ function StatCard({ accent, label, value }: { accent: string; label: string; val
 }
 
 export function AdminPanel({
-  stats, lastSyncTimes, initialUsers, initialNotifications, initialShowNonF1Series,
+  currentUserId, seasons, stats, lastSyncTimes, initialUsers, initialNotifications, initialShowNonF1Series,
   initialErrorLogs, errorLogSources, errorLogBadgeCount: initialErrorLogBadgeCount,
 }: Props) {
   const router = useRouter();
@@ -114,14 +117,15 @@ export function AdminPanel({
   const [syncAllPending, setSyncAllPending] = useState(false);
   const [categoryPending, setCategoryPending] = useState<string | null>(null);
   const [syncTimes, setSyncTimes] = useState(lastSyncTimes);
-  const [clearSlug, setClearSlug] = useState("");
-  const [clearRound, setClearRound] = useState("");
-  const [clearPending, startClearTransition] = useTransition();
+  const [refetchSeason, setRefetchSeason] = useState(seasons[0]);
+  const [refetchRound, setRefetchRound] = useState("");
+  const [refetchPending, startRefetchTransition] = useTransition();
   const [clearDriverSlug, setClearDriverSlug] = useState("");
   const [clearDriverPending, startClearDriverTransition] = useTransition();
   const [notifSlug, setNotifSlug] = useState("f1");
   const [notifTitle, setNotifTitle] = useState("");
   const [notifBody, setNotifBody] = useState("");
+  const [notifOnlyMe, setNotifOnlyMe] = useState(true);
   const [notifPending, startNotifTransition] = useTransition();
   // Son gönderilen bildirimler
   const [recent, setRecent] = useState<RecentNotification[]>(initialNotifications);
@@ -183,18 +187,18 @@ export function AdminPanel({
     });
   }
 
-  function handleClear() {
-    const round = parseInt(clearRound);
-    if (!clearSlug || !round) return;
-    startClearTransition(async () => {
-      const result = await clearRaceDetailAction(clearSlug, round);
+  function handleRefetchRace() {
+    const round = parseInt(refetchRound);
+    if (!round) return;
+    startRefetchTransition(async () => {
+      const result = await refetchRaceDetailAction(refetchSeason, round);
       addToast(result.ok, result.message);
-      if (result.ok) { setClearSlug(""); setClearRound(""); }
+      if (result.ok) setRefetchRound("");
     });
   }
 
   function handleClearDrivers() {
-    if (!clearDriverSlug) return;
+    if (!clearDriverSlug || !window.confirm(t("confirmClearDrivers", { slug: clearDriverSlug.toUpperCase() }))) return;
     startClearDriverTransition(async () => {
       const result = await clearDriverCacheAction(clearDriverSlug);
       addToast(result.ok, result.message);
@@ -212,8 +216,9 @@ export function AdminPanel({
   }
 
   function handleNotif() {
+    if (!notifOnlyMe && !window.confirm(t("confirmSendAll", { count: stats.subscriptionsBySeries[notifSlug] ?? 0 }))) return;
     startNotifTransition(async () => {
-      const result = await sendTestNotifAction(notifSlug, notifTitle, notifBody);
+      const result = await sendTestNotifAction(notifSlug, notifTitle, notifBody, notifOnlyMe);
       addToast(result.ok, result.message);
       if (result.ok) {
         setNotifTitle("");
@@ -387,7 +392,7 @@ export function AdminPanel({
 
         {/* ── Users ── */}
         <TabsContent value="users" className="mt-3">
-          <UsersTable initialUsers={initialUsers} />
+          <UsersTable initialUsers={initialUsers} currentUserId={currentUserId} onError={(message) => addToast(false, message)} />
         </TabsContent>
 
         {/* ── Sync ── */}
@@ -410,7 +415,7 @@ export function AdminPanel({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {ALL_SERIES.map((slug) => {
                 const isLoading = (syncPending || syncAllPending) && syncingSlug === slug;
-                const dotColor = syncDotColor(syncTimes[slug] ?? null);
+                const dotColor = syncDotColor(syncTimes[slug] ?? null, slug !== "f1" && !showNonF1Series);
                 return (
                   <button
                     key={slug}
@@ -470,39 +475,43 @@ export function AdminPanel({
             <p className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("raceDetailCache")}</p>
             <div className="flex flex-col gap-2 sm:flex-row">
               <select
-                value={clearSlug}
-                onChange={(e) => setClearSlug(e.target.value)}
+                aria-label={t("seasonLabel")}
+                value={refetchSeason}
+                onChange={(e) => setRefetchSeason(Number(e.target.value))}
                 className="w-full sm:flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="">{t("selectSeries")}</option>
-                {ALL_SERIES.map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
+                {seasons.map((s) => <option key={s} value={s}>F1 {s}</option>)}
               </select>
               <div className="flex gap-2">
                 <input
                   type="number"
                   placeholder={t("round")}
-                  value={clearRound}
-                  onChange={(e) => setClearRound(e.target.value)}
+                  aria-label={t("round")}
+                  value={refetchRound}
+                  onChange={(e) => setRefetchRound(e.target.value)}
                   className="flex-1 sm:w-24 sm:flex-none rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
                 <button
-                  onClick={handleClear}
-                  disabled={clearPending || !clearSlug || !clearRound}
+                  onClick={handleRefetchRace}
+                  disabled={refetchPending || !refetchRound}
                   className={cn(
-                    "flex items-center justify-center rounded-md bg-destructive px-3 py-2 text-destructive-foreground",
-                    "hover:bg-destructive/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    "flex items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium",
+                    "hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   )}
                 >
-                  {clearPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  {refetchPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  {t("refetch")}
                 </button>
               </div>
             </div>
+            <p className="text-[11px] text-muted-foreground">{t("raceDetailHint")}</p>
           </section>
 
           <section className="rounded-xl bg-card border border-border p-4 space-y-3">
             <p className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("driverCache")}</p>
             <div className="flex gap-2">
               <select
+                aria-label={t("selectSeries")}
                 value={clearDriverSlug}
                 onChange={(e) => setClearDriverSlug(e.target.value)}
                 className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -511,6 +520,7 @@ export function AdminPanel({
                 {ALL_SERIES.map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
               </select>
               <button
+                aria-label={t("driverCache")}
                 onClick={handleClearDrivers}
                 disabled={clearDriverPending || !clearDriverSlug}
                 className={cn(
@@ -568,6 +578,7 @@ export function AdminPanel({
           <section className="rounded-xl bg-card border border-border p-4 space-y-3">
             <p className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("sendNotif")}</p>
             <select
+              aria-label={t("selectSeries")}
               value={notifSlug}
               onChange={(e) => setNotifSlug(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -588,6 +599,10 @@ export function AdminPanel({
               onChange={(e) => setNotifBody(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span>{t("notifOnlyMe")}</span>
+              <Switch checked={notifOnlyMe} onCheckedChange={setNotifOnlyMe} className="cursor-pointer shrink-0" />
+            </label>
             <button
               onClick={handleNotif}
               disabled={notifPending || !notifTitle || !notifBody}
@@ -606,6 +621,7 @@ export function AdminPanel({
             <div className="flex items-center justify-between gap-2">
               <p className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("recentNotifs")}</p>
               <select
+                aria-label={t("allSeries")}
                 value={recentFilter}
                 onChange={(e) => handleRecentFilter(e.target.value)}
                 disabled={recentPending}
@@ -707,10 +723,6 @@ export function AdminPanel({
               />
             </div>
           </section>
-          <div className="rounded-xl bg-card border border-border p-8 flex flex-col items-center gap-3 text-center">
-            <ShieldCheck className="w-8 h-8 text-muted-foreground/40" />
-            <p className="text-sm text-muted-foreground">{t("settingsComingSoon")}</p>
-          </div>
         </TabsContent>
 
         {/* ── Logs ── */}
@@ -720,6 +732,7 @@ export function AdminPanel({
               <p className="font-display text-xs font-semibold text-muted-foreground tracking-wide">{t("tabLogs")}</p>
               <div className="flex gap-2">
                 <select
+                  aria-label={t("errorLogAllSeverities")}
                   value={logSeverityFilter}
                   onChange={(e) => handleLogSeverityFilter(e.target.value as "" | "error" | "warning")}
                   disabled={logPending}
@@ -730,6 +743,7 @@ export function AdminPanel({
                   <option value="warning">{t("severityWarning")}</option>
                 </select>
                 <select
+                  aria-label={t("errorLogAllSources")}
                   value={logSourceFilter}
                   onChange={(e) => handleLogSourceFilter(e.target.value)}
                   disabled={logPending}

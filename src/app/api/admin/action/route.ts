@@ -2,7 +2,7 @@ import { signIn } from "@/lib/auth";
 import { requireAdmin } from "@/lib/admin-guard";
 import { verifyApprovalToken } from "@/lib/admin-token";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { pushSubscriptions, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -29,6 +29,9 @@ export async function POST(req: Request) {
   const payload = verifyApprovalToken(token);
   if (!payload) {
     return NextResponse.json({ error: "Invalid token" }, { status: 400 });
+  }
+  if (payload.userId === adminId && action !== "approve") {
+    return NextResponse.json({ error: "Cannot change your own account" }, { status: 400 });
   }
 
   if (action === "approve") {
@@ -62,6 +65,7 @@ export async function POST(req: Request) {
       .update(users)
       .set({ status: "blocked" })
       .where(eq(users.id, payload.userId));
+    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, payload.userId));
 
     broadcastUserStatus(payload.userId, { status: "blocked" });
   }

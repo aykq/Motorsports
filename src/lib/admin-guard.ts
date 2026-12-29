@@ -8,7 +8,7 @@ export async function requireAdmin(): Promise<string | null> {
   if (!session?.user?.id) return null;
   const dbUser = await db.query.users.findFirst({
     where: eq(users.id, session.user.id),
-    columns: { role: true },
+    columns: { role: true, status: true },
   });
-  return dbUser?.role === "admin" ? session.user.id : null;
+  return dbUser?.role === "admin" && dbUser.status === "approved" ? session.user.id : null;
 }

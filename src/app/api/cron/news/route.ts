@@ -24,7 +24,7 @@ export async function POST(request: Request) {
         try {
           const news = await fetchAndCacheNews(slug);
           errors.push(...news.errors.map((e) => `${slug}: ${e}`));
-          const failed = news.errors.length > 0 && news.inserted === 0;
+          const failed = news.errors.length > 0 && news.inserted + news.skipped === 0;
           if (failed) failedCount++;
           results[slug] = failed ? news.errors.join("; ") : "ok";
         } catch (err) {

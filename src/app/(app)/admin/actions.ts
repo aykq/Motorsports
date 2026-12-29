@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/db";
-import { cachedRaceDetails, cachedDrivers, notificationLog, errorLog } from "@/db/schema";
+import { cachedDrivers, notificationLog, errorLog } from "@/db/schema";
 import { eq, and, desc, gt, count } from "drizzle-orm";
 import {
   syncSeries,
@@ -11,18 +11,19 @@ import {
   syncDriversOnly,
   syncCircuitData,
 } from "@/lib/sync";
-import { refetchActiveWeekendSessions } from "@/lib/race-detail";
+import { refetchActiveWeekendSessions, refetchRaceDetail } from "@/lib/race-detail";
 import { updateTag } from "next/cache";
-import { sendPushToSubscribers } from "@/lib/push";
+import { sendPushToAdmins, sendPushToSubscribers } from "@/lib/push";
 import { requireAdmin } from "@/lib/admin-guard";
 import { fetchAndCacheNews, cleanAllNewsContent } from "@/lib/scrapers/motorsportNews";
-import { setShowNonF1Series } from "@/lib/app-settings";
+import { getShowNonF1Series, setShowNonF1Series } from "@/lib/app-settings";
 import { getTranslations } from "next-intl/server";
 import { logError } from "@/lib/error-log";
 
-async function checkAdmin() {
+async function checkAdmin(): Promise<string> {
   const adminId = await requireAdmin();
   if (!adminId) throw new Error("Unauthorized");
+  return adminId;
 }
 
 export async function setNonF1VisibilityAction(
@@ -55,7 +56,9 @@ export async function syncSeriesAction(slug: string): Promise<{ ok: boolean; mes
       drivers: result.driversCount,
       details: result.raceDetailsSynced + weekendSynced,
     });
-    return { ok: true, message: msg };
+    return result.errors.length
+      ? { ok: false, message: `${msg} · ${result.errors.join("; ")}` }
+      : { ok: true, message: msg };
   } catch (err) {
     await logError({ source: "admin/syncSeries", severity: "error", message: String(err) });
     return { ok: false, message: String(err) };
@@ -127,26 +130,17 @@ export async function syncF1CircuitsAction(): Promise<{ ok: boolean; message: st
   }
 }
 
-export async function clearRaceDetailAction(
-  slug: string,
+export async function refetchRaceDetailAction(
+  season: number,
   round: number
 ): Promise<{ ok: boolean; message: string }> {
   await checkAdmin();
-  const year = new Date().getFullYear();
   try {
-    await db
-      .delete(cachedRaceDetails)
-      .where(
-        and(
-          eq(cachedRaceDetails.seriesSlug, slug),
-          eq(cachedRaceDetails.season, year),
-          eq(cachedRaceDetails.round, round)
-        )
-      );
+    const found = await refetchRaceDetail(season, round);
     const t = await getTranslations("admin");
-    return { ok: true, message: t("toastRaceDetailCleared", { slug, round }) };
+    return { ok: found, message: t(found ? "toastRaceDetailRefetched" : "toastRaceNotFinished", { season, round }) };
   } catch (err) {
-    await logError({ source: "admin/clearRaceDetail", severity: "error", message: String(err) });
+    await logError({ source: "admin/refetchRaceDetail", severity: "error", message: String(err) });
     return { ok: false, message: String(err) };
   }
 }
@@ -154,14 +148,18 @@ export async function clearRaceDetailAction(
 export async function sendTestNotifAction(
   slug: string,
   title: string,
-  body: string
+  body: string,
+  onlyMe: boolean
 ): Promise<{ ok: boolean; message: string }> {
-  await checkAdmin();
+  const adminId = await checkAdmin();
   try {
-    const { sent, failed } = await sendPushToSubscribers(slug, null, { title, body, url: `/${slug}` });
+    const payload = { title, body, url: `/${slug}` };
+    const { sent, failed } = onlyMe
+      ? await sendPushToAdmins(payload, adminId)
+      : await sendPushToSubscribers(slug, null, payload);
     const t = await getTranslations("admin");
     const msg = t("toastNotifSent", { sent }) + (failed ? t("toastNotifFailed", { failed }) : "");
-    return { ok: true, message: msg };
+    return { ok: sent > 0, message: msg };
   } catch (err) {
     await logError({ source: "admin/sendTestNotif", severity: "error", message: String(err) });
     return { ok: false, message: String(err) };
@@ -225,16 +223,19 @@ export async function clearDriverCacheAction(
 
 export async function syncNewsAction(): Promise<{ ok: boolean; message: string }> {
   await checkAdmin();
-  const slugs = ["f1", "motogp", "moto2", "wec"] as const;
+  const slugs = (await getShowNonF1Series()) ? ["f1", "motogp", "moto2", "wec"] : ["f1"];
   const results = await Promise.allSettled(slugs.map(fetchAndCacheNews));
   const t = await getTranslations("admin");
   const lines: string[] = [];
+  let ok = true;
   results.forEach((r, i) => {
     const slug = slugs[i];
     if (r.status === "fulfilled") {
-      const { urlsFound, inserted, skipped } = r.value;
+      const { urlsFound, inserted, skipped, errors } = r.value;
+      if (errors.length) ok = false;
       lines.push(t("toastNewsItem", { slug, urls: urlsFound, inserted, skipped }));
     } else {
+      ok = false;
       logError({ source: `admin/syncNews/${slug}`, severity: "warning", message: String(r.reason) });
       lines.push(t("toastNewsError", { slug, error: String(r.reason) }));
     }
@@ -242,7 +243,7 @@ export async function syncNewsAction(): Promise<{ ok: boolean; message: string }
   await cleanAllNewsContent();
   // News reads aren't cached (see src/lib/cache.ts); the client refreshes after
   // this returns, so the admin sees their freshly-synced rows.
-  return { ok: true, message: lines.join("\n") };
+  return { ok, message: lines.join("\n") };
 }
 
 export async function getLastSyncTimesAction(): Promise<Record<string, string | null>> {

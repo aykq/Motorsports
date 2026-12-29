@@ -1,7 +1,7 @@
 import webpush from "web-push";
 import { db } from "@/db";
 import { pushSubscriptions, notificationLog, users } from "@/db/schema";
-import { inArray, eq } from "drizzle-orm";
+import { and, inArray, eq } from "drizzle-orm";
 import { DEFAULT_SESSION_TYPES } from "@/lib/session-types";
 import { logError } from "@/lib/error-log";
 
@@ -127,7 +127,8 @@ export async function sendPushToSubscribers(
 // olan kullanıcının tüm push aboneliklerine gider. Hata-log push bildirimleri
 // (bkz. src/lib/error-log.ts) bunu kullanır, seri filtresi burada anlamsız.
 export async function sendPushToAdmins(
-  payload: PushPayload
+  payload: PushPayload,
+  onlyUserId?: string
 ): Promise<{ sent: number; failed: number }> {
   ensureVapid();
   const subs = await db
@@ -138,7 +139,7 @@ export async function sendPushToAdmins(
     })
     .from(pushSubscriptions)
     .innerJoin(users, eq(pushSubscriptions.userId, users.id))
-    .where(eq(users.role, "admin"));
+    .where(and(eq(users.role, "admin"), onlyUserId ? eq(users.id, onlyUserId) : undefined));
 
   let sent = 0;
   let failed = 0;

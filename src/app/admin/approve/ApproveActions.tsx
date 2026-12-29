@@ -69,7 +69,7 @@ export function ApproveActions({ user, token }: { user: TargetUser; token: strin
   }).format(new Date(user.signupAt));
 
   const providerLabel =
-    user.provider === "resend" ? t("providerMagicLink")
+    user.provider === "nodemailer" ? t("providerMagicLink")
     : user.provider === "google" ? "Google OAuth"
     : user.provider;
   const isLoading = loading !== null;

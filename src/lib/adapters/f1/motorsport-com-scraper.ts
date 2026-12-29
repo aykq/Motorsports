@@ -8,6 +8,7 @@ import type {
   TireStint,
 } from "@/types/series";
 import { logError } from "@/lib/error-log";
+import { matchDriver } from "./match-driver";
 
 const BASE = "https://www.motorsport.com";
 const TIMEOUT_MS = 15_000;
@@ -320,12 +321,10 @@ export function toTireStints(
 
 // ─── Session Mappers ──────────────────────────────────────────────────────────
 
-// motorsport.com uses its own driver slugs; the app keys on Jolpica ids, so match by car number.
+// motorsport.com uses its own driver slugs; the app keys on Jolpica ids.
 function rosterLookup(roster: Driver[]) {
-  const byNumber = new Map<number, Driver>();
-  for (const d of roster) if (d.number != null) byNumber.set(d.number, d);
   return (r: MScomRow) => {
-    const d = r.driverNumber != null ? byNumber.get(r.driverNumber) : undefined;
+    const d = matchDriver(roster, r.driverName, r.driverNumber);
     return {
       rosterId: d?.id,
       driverId: d?.id ?? r.driverSlug,

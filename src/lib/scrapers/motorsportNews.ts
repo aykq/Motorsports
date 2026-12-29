@@ -1,10 +1,12 @@
 import * as cheerio from "cheerio";
 import { db } from "@/db";
 import { cachedNews } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 const BASE = "https://tr.motorsport.com";
 const TIMEOUT_MS = 15_000;
+// Fresh articles are still being corrected, so they are fetched again for a while.
+const REFRESH_PERIOD_MS = 3 * 60 * 60 * 1000;
 
 export interface ResultRow {
   position: number;
@@ -307,7 +309,16 @@ export async function fetchAndCacheNews(seriesSlug: string): Promise<SyncResult>
     return result;
   }
 
+  const stored = articleUrls.length
+    ? await db.query.cachedNews.findMany({ columns: { url: true, scrapedAt: true }, where: inArray(cachedNews.url, articleUrls) })
+    : [];
+  const settled = new Set(stored.filter((r) => Date.now() - r.scrapedAt.getTime() > REFRESH_PERIOD_MS).map((r) => r.url));
+
   for (const url of articleUrls) {
+    if (settled.has(url)) {
+      result.skipped++;
+      continue;
+    }
     try {
       await delay(300);
 

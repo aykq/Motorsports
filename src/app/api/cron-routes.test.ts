@@ -30,7 +30,7 @@ vi.mock("@/lib/sync", async (importOriginal) => {
 
 import { failTable, resetDb, tableRows, db } from "@/test/fake-db";
 import { HOUR, NOW, at, makeRace, seedRace, showNonF1, subscribe } from "@/test/fixtures";
-import { cachedRaces, errorLog, sentNotifications } from "@/db/schema";
+import { cachedNews, cachedRaces, errorLog, sentNotifications } from "@/db/schema";
 import { POST as sync } from "./sync/[series]/route";
 import { POST as circuitData } from "./cron/circuit-data/route";
 import { POST as news } from "./cron/news/route";
@@ -167,6 +167,54 @@ describe("/api/sync/[series]", () => {
     await syncF1(post(SECRET));
 
     expect(m.logError).toHaveBeenCalled();
+  });
+});
+
+describe("/api/sync/f1 between race weekends", () => {
+  const DAY = 24 * HOUR;
+  const syncedAgo = (ms: number) => tableRows(cachedRaces).forEach((r) => (r.fetchedAt = new Date(NOW - ms)));
+  const synced = async () => {
+    await syncF1(post(SECRET));
+    return m.fetch.mock.calls.length > 0;
+  };
+
+  it.each([
+    ["30 minutes ago, next race far away", 10 * DAY, HOUR / 2, false],
+    ["6 hours ago", 10 * DAY, 6 * HOUR, true],
+    ["30 minutes ago, race weekend", DAY, HOUR / 2, true],
+    ["30 minutes ago, race finished yesterday", -DAY, HOUR / 2, true],
+    ["30 minutes ago, race finished three days ago", -3 * DAY, HOUR / 2, false],
+  ])("last sync %s", async (_label, raceIn, ago, expected) => {
+    await seedRace("f1", makeRace({ date: at(raceIn) }));
+    syncedAgo(ago);
+
+    expect(await synced()).toBe(expected);
+  });
+
+  it("keeps asking while the new season has no calendar", async () => {
+    expect(await synced()).toBe(true);
+  });
+});
+
+describe("/api/cron/news with stored articles", () => {
+  const article = (hoursAgo: number) =>
+    db.insert(cachedNews).values({ seriesSlug: "f1", title: "t", url: "https://tr.motorsport.com/f1/news/a-story/123/", scrapedAt: new Date(NOW - hoursAgo * HOUR) });
+  const run = async () => {
+    m.fetch.mockImplementation(async () => new Response('<a href="/f1/news/a-story/123/">a</a><meta property="og:title" content="new title">'));
+    const response = await news(post(SECRET));
+    return { status: response.status, article: m.fetch.mock.calls.filter(([url]) => String(url).endsWith("/a-story/123/")).length };
+  };
+
+  it("does not download a settled article again", async () => {
+    await article(4);
+
+    expect(await run()).toEqual({ status: 200, article: 0 });
+  });
+
+  it("refreshes an article that may still be corrected", async () => {
+    await article(1);
+
+    expect(await run()).toEqual({ status: 200, article: 1 });
   });
 });
 

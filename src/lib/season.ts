@@ -19,14 +19,12 @@ export const getStandingsSeason = cache(async (slug: string): Promise<number> =>
   return (await getCachedStandings(slug, current - 1, "driver")).standings.length ? current - 1 : current;
 });
 
-/** Newest season that already has a finished race, for repairing stored race details. */
 export async function getLatestRacedSeason(slug: string): Promise<number> {
   const current = calendarSeason();
   const raced = (await getCachedSchedule(slug, current)).races.some((r) => r.status === "completed" || r.status === "live");
   return raced ? current : current - 1;
 }
 
-/** Newest first. Only F1 has backfilled history. */
 export function seasonsUpTo(slug: string, latest: number): number[] {
   return slug === "f1" ? Array.from({ length: latest - FIRST_HISTORY_SEASON + 1 }, (_, i) => latest - i) : [latest];
 }

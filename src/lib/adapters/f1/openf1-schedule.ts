@@ -7,7 +7,7 @@ const circuit = (circuitId: string, circuitName: string, location: string, count
   circuitId, circuitName, location, country, circuitLat, circuitLng,
 });
 
-// OpenF1 circuit_key -> the Jolpica circuit, so pages and history keep working when Jolpica takes over.
+// Keyed by OpenF1 circuit_key; ids must match Jolpica's, or circuit pages lose their history.
 const CIRCUITS: Record<number, CircuitInfo> = {
   2: circuit("silverstone", "Silverstone Circuit", "Silverstone", "UK", 52.0786, -1.01694),
   4: circuit("hungaroring", "Hungaroring", "Budapest", "Hungary", 47.5789, 19.2486),

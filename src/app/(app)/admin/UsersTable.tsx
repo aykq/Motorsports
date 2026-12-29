@@ -19,6 +19,7 @@ interface AdminUser {
   email: string | null;
   image: string | null;
   status: string;
+  role: string;
   createdAt: string;
   provider: string | null;
 }
@@ -35,14 +36,20 @@ const STATUS_CLASS: Record<UserStatus, string> = {
   blocked: "bg-destructive/10 text-destructive border-destructive/20",
 };
 
-export function UsersTable({ initialUsers }: { initialUsers: AdminUser[] }) {
+interface Props {
+  initialUsers: AdminUser[];
+  currentUserId: string;
+  onError: (message: string) => void;
+}
+
+export function UsersTable({ initialUsers, currentUserId, onError }: Props) {
   const t = useTranslations("admin");
   const locale = useLocale();
   const queryClient = useQueryClient();
   const [loading, setLoading] = useState<Record<string, Action | null>>({});
 
   const providerLabel = (provider: string) =>
-    provider === "resend" ? t("providerEmail") : provider === "google" ? "Google" : provider;
+    provider === "nodemailer" ? t("providerEmail") : provider === "google" ? "Google" : provider;
 
   const { data: userList } = useQuery<AdminUser[]>({
     queryKey: ["admin-users"],
@@ -52,25 +59,29 @@ export function UsersTable({ initialUsers }: { initialUsers: AdminUser[] }) {
       return res.json();
     },
     initialData: initialUsers,
-    refetchInterval: 5000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: "always",
     staleTime: 0,
   });
 
   async function handleAction(userId: string, action: Action) {
-    if (action === "delete") {
+    if (action === "delete" || action === "block") {
       const user = userList?.find((u) => u.id === userId);
       const label = user?.name ?? user?.email ?? t("thisUser");
-      if (!window.confirm(t("confirmDelete", { label }))) return;
+      if (!window.confirm(t(action === "delete" ? "confirmDelete" : "confirmBlock", { label }))) return;
     }
 
     setLoading((prev) => ({ ...prev, [userId]: action }));
     try {
-      await fetch("/api/admin/users", {
+      const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId, action }),
       });
+      if (!res.ok) throw new Error(String(res.status));
       await queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    } catch {
+      onError(t("genericError"));
     } finally {
       setLoading((prev) => ({ ...prev, [userId]: null }));
     }
@@ -119,6 +130,7 @@ export function UsersTable({ initialUsers }: { initialUsers: AdminUser[] }) {
                       <p className="text-xs text-muted-foreground/60 mt-0.5">{createdAt}</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {user.role === "admin" && <Badge className="text-xs">{t("title")}</Badge>}
                       {user.provider && (
                         <Badge variant="secondary" className="text-xs">
                           {providerLabel(user.provider)}
@@ -133,7 +145,7 @@ export function UsersTable({ initialUsers }: { initialUsers: AdminUser[] }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  {user.id !== currentUserId && <div className="flex items-center gap-1.5 flex-wrap">
                     {status !== "approved" && (
                       <Button
                         size="sm"
@@ -180,7 +192,7 @@ export function UsersTable({ initialUsers }: { initialUsers: AdminUser[] }) {
                       {isLoading("delete") ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3 mr-1" />}
                       {t("delete")}
                     </Button>
-                  </div>
+                  </div>}
                 </div>
               </div>
             </CardContent>

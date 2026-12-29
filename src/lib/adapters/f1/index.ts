@@ -110,8 +110,16 @@ export const f1Adapter: SeriesAdapter = {
   fetchDrivers: async (season: number): Promise<Driver[]> => {
     const current = await jolpicaFetchDrivers(season);
     // Jolpica derives drivers from the standings, which stay empty until the first race.
-    const drivers = current.length ? current : await jolpicaFetchDrivers(season - 1);
-    return mergeDriverHeadshots(drivers, season);
+    if (current.length) return mergeDriverHeadshots(current, season);
+    const [previous, onTrack] = await Promise.all([
+      jolpicaFetchDrivers(season - 1),
+      fetchLatestOpenF1Drivers(season).catch(() => []),
+    ]);
+    const newNumbers = new Map(onTrack.map((d) => [d.name_acronym?.toUpperCase(), d.driver_number]));
+    return mergeDriverHeadshots(
+      previous.map((d) => ({ ...d, number: newNumbers.get(d.code?.toUpperCase()) ?? d.number })),
+      season
+    );
   },
 
   fetchCircuits: (season: number): Promise<Circuit[]> => jolpicaFetchCircuits(season),

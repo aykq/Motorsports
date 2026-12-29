@@ -150,11 +150,12 @@ export async function fetchOpenF1Drivers(sessionKey: number): Promise<OpenF1Driv
 
 export async function fetchLatestOpenF1Drivers(year: number): Promise<OpenF1Driver[]> {
   const sessions = await fetchOpenF1Sessions(year);
-  const raceSession = sessions
-    .filter((s) => s.session_type === "Race")
+  const now = Date.now();
+  const latest = sessions
+    .filter((s) => new Date(s.date_start).getTime() <= now)
     .sort((a, b) => b.date_start.localeCompare(a.date_start))[0];
-  if (!raceSession) return [];
-  return fetchOpenF1Drivers(raceSession.session_key);
+  if (!latest) return [];
+  return fetchOpenF1Drivers(latest.session_key);
 }
 
 export async function findOpenF1RaceSessionKey(

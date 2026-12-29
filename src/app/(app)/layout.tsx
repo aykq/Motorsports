@@ -50,6 +50,8 @@ export default async function AppLayout({
   // proxy only checks the JWT status claim, not whether the DB row still exists —
   // this guards a session/DB desync (e.g. user deleted after the JWT was minted)
   if (!session || !userPrefs) redirect("/login");
+  if (userPrefs.status === "blocked") redirect("/blocked");
+  if (userPrefs.status !== "approved") redirect("/pending");
 
   return (
     <div className="flex min-h-screen">

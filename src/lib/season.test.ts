@@ -7,6 +7,7 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 import { db, resetDb } from "@/test/fake-db";
 import { makeRace, seedRace } from "@/test/fixtures";
 import { cachedStandings } from "@/db/schema";
+import { getCachedDrivers, setCachedDrivers } from "./cache";
 import { getLatestRacedSeason, getScheduleSeason, getStandingsSeason, parseSeason, seasonsUpTo } from "./season";
 
 const finished = makeRace({ date: "2026-12-06T13:00:00Z", status: "completed", results: [{ position: 1 } as never] });
@@ -72,6 +73,21 @@ describe("parseSeason", () => {
     [undefined, null],
   ])("%s -> %s", (raw, expected) => {
     expect(parseSeason(raw)).toBe(expected);
+  });
+});
+
+describe("setCachedDrivers", () => {
+  const driver = (id: string) => ({ id, firstName: "A", lastName: id, nationality: "" });
+  const stored = async () => (await getCachedDrivers("f1")).drivers.map((d) => d.id);
+
+  it("drops departed F1 drivers only when a full grid arrives", async () => {
+    await setCachedDrivers("f1", [driver("left")]);
+    await setCachedDrivers("f1", [driver("d0")]);
+    expect(await stored()).toContain("left");
+
+    await setCachedDrivers("f1", Array.from({ length: 22 }, (_, i) => driver(`d${i}`)));
+    expect(await stored()).toHaveLength(22);
+    expect(await stored()).not.toContain("left");
   });
 });
 
