@@ -3,7 +3,7 @@ import { errorLog } from "@/db/schema";
 import { and, eq, gt } from "drizzle-orm";
 import { sendPushToAdmins } from "@/lib/push";
 
-const PUSH_THROTTLE_MS = 60 * 60 * 1000;
+const PUSH_THROTTLE_MS = 6 * 60 * 60 * 1000;
 
 export interface LogErrorInput {
   source: string;
@@ -46,7 +46,7 @@ async function maybePushError(source: string, message: string, rowId: string): P
         gt(errorLog.pushedAt, since)
       ),
     });
-    if (recent) return; // 1 saat içinde aynı source+message için zaten push atıldı
+    if (recent) return;
 
     await sendPushToAdmins({
       title: "Motorsports Hub — Error",
