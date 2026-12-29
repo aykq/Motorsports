@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getCachedDrivers } from "@/lib/cache";
 
 const VALID_LOCALES = ["tr", "en"] as const;
 const VALID_THEMES = ["light", "dark", "system"] as const;
@@ -13,13 +14,21 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json();
-  const updates: { language?: string; theme?: string } = {};
+  const updates: { language?: string; theme?: string; favoriteDriver?: string | null; hideResults?: boolean } = {};
 
   if (body.language && (VALID_LOCALES as readonly string[]).includes(body.language)) {
     updates.language = body.language;
   }
   if (body.theme && (VALID_THEMES as readonly string[]).includes(body.theme)) {
     updates.theme = body.theme;
+  }
+
+  if (typeof body.hideResults === "boolean") updates.hideResults = body.hideResults;
+  if (body.favoriteDriver === null) {
+    updates.favoriteDriver = null;
+  } else if (typeof body.favoriteDriver === "string") {
+    const { drivers } = await getCachedDrivers("f1");
+    if (drivers.some((d) => d.id === body.favoriteDriver)) updates.favoriteDriver = body.favoriteDriver;
   }
 
   if (Object.keys(updates).length === 0) {

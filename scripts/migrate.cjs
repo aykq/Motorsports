@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 // PostgreSQL error codes that mean "object already exists" — safe to ignore
-const ALREADY_EXISTS = new Set(["42P07", "42701", "42P11", "42P06"]);
+const ALREADY_EXISTS = new Set(["42P07", "42701", "42P11", "42P06", "42710"]);
 
 async function main() {
   if (!process.env.DATABASE_URL) {
@@ -56,6 +56,7 @@ async function main() {
           } else {
             console.error(`  [${err.code}] unexpected error in ${file}:`, err.message);
             ok = false;
+            process.exitCode = 1; // the deploy must stop: the new app cannot run without its columns
             break;
           }
         }
@@ -67,10 +68,12 @@ async function main() {
           [name, Date.now()]
         );
         console.log(`  applied: ${file}`);
+      } else {
+        break;
       }
     }
 
-    console.log("Migrations complete");
+    if (!process.exitCode) console.log("Migrations complete");
   } finally {
     await pool.end();
   }

@@ -80,6 +80,15 @@
       "seriesQuestion": "Which series do you want notifications for?",
       "sessionTypesLabel": "Session preferences"
     },
+    "f1": {
+      "title": "F1 Preferences",
+      "favoriteDriver": "Favourite driver",
+      "noFavorite": "None",
+      "favoriteHint": "Result notifications name their finish, and their row stands out in the tables.",
+      "hideResults": "Hide results",
+      "hideResultsHint": "Qualifying and race results from the last 7 days stay hidden until you open them. Notifications do not mention the result.",
+      "saveFailed": "Could not save, try again."
+    },
     "appearance": {
       "title": "Appearance",
       "language": "Language",
@@ -116,6 +125,12 @@
     "title": "Account Blocked",
     "subtitle": "Access to your account has been blocked.",
     "waitingUnblock": "You will be redirected automatically if the block is lifted."
+  },
+  "spoiler": {
+    "hidden": "Result hidden",
+    "standings": "The standings may give away the latest result",
+    "news": "News headlines may give away the latest result",
+    "show": "Show"
   },
   "signout": {
     "loading": "Signing out..."

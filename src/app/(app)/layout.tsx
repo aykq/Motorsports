@@ -7,9 +7,8 @@ import { PreferenceSyncer } from "@/components/layout/PreferenceSyncer";
 import { SessionGuard } from "@/components/layout/SessionGuard";
 import { PageTransitionWrapper } from "@/components/layout/PageTransitionWrapper";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { FavoriteDriverStyle } from "@/components/layout/FavoriteDriverStyle";
+import { getViewer } from "@/lib/viewer";
 import dynamic from "next/dynamic";
 import { getShowNonF1Series } from "@/lib/app-settings";
 
@@ -38,12 +37,7 @@ export default async function AppLayout({
   const session = await auth();
 
   const [userPrefs, showNonF1Series] = await Promise.all([
-    session?.user?.id
-      ? db.query.users.findFirst({
-          where: eq(users.id, session.user.id),
-          columns: { language: true, theme: true, status: true, role: true },
-        })
-      : Promise.resolve(null),
+    getViewer(),
     getShowNonF1Series(),
   ]);
 
@@ -56,6 +50,7 @@ export default async function AppLayout({
   return (
     <div className="flex min-h-screen">
       <SeriesAccent />
+      <FavoriteDriverStyle driverId={userPrefs.favoriteDriver} />
       <SessionGuard />
       <PreferenceSyncer
         dbLanguage={userPrefs.language ?? null}

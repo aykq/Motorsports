@@ -9,6 +9,9 @@ import { StandingsTable } from "@/components/series/StandingsTable";
 import { DriverCard } from "@/components/series/DriverCard";
 import { NextRaceHeroCard, formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
+import { latestSpoilerKey, POINTS_SESSIONS } from "@/lib/spoilers";
+import { getSpoilerFilter } from "@/lib/viewer";
 import { NewsStrip } from "@/components/news/NewsStrip";
 import { getShowNonF1Series } from "@/lib/app-settings";
 import { notFound, redirect } from "next/navigation";
@@ -65,6 +68,8 @@ export default async function SeriesPage({ params }: Props) {
     return posA - posB;
   });
 
+  const hidden = await getSpoilerFilter();
+  const spoiler = slug === "f1" ? hidden(latestSpoilerKey(races, scheduleSeason, POINTS_SESSIONS)) : null;
   const top5Drivers = driverStandings.slice(0, 5);
   const top5Teams = teamStandings.slice(0, 5);
 
@@ -136,6 +141,7 @@ export default async function SeriesPage({ params }: Props) {
                 {t("viewAll")}
               </Link>
             </div>
+            <SpoilerGate spoilerKey={spoiler}>
             <Tabs defaultValue="driver">
               <TabsList className="w-full mb-3">
                 <TabsTrigger value="driver" className="flex-1">{t("drivers")}</TabsTrigger>
@@ -153,6 +159,7 @@ export default async function SeriesPage({ params }: Props) {
                       sub: f1Team?.fullName ?? s.driver?.team ?? "",
                       href: s.driver ? `/${slug}/drivers/${s.driver.id}` : "#",
                       points: s.points,
+                      driverId: s.driver?.id,
                     };
                   })}
                 />
@@ -176,6 +183,7 @@ export default async function SeriesPage({ params }: Props) {
                 />
               </TabsContent>
             </Tabs>
+            </SpoilerGate>
           </section>
         )}
 

@@ -1,5 +1,10 @@
 import { getAllCachedNews } from "@/lib/cache";
 import { requireAdmin } from "@/lib/admin-guard";
+import { getCachedSchedule } from "@/lib/cache";
+import { getScheduleSeason } from "@/lib/season";
+import { latestSpoilerKey, RESULT_SESSIONS } from "@/lib/spoilers";
+import { getSpoilerFilter } from "@/lib/viewer";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 import { NewsListSection } from "./NewsListSection";
@@ -16,6 +21,8 @@ export default async function NewsPage() {
     requireAdmin(),
   ]);
   const isAdmin = !!adminId;
+  const [season, hidden, tSpoiler] = await Promise.all([getScheduleSeason("f1"), getSpoilerFilter(), getTranslations("spoiler")]);
+  const spoiler = hidden(latestSpoilerKey((await getCachedSchedule("f1", season)).races, season, RESULT_SESSIONS));
   const displayedIds = news.map((n) => n.id);
   const displayedKey = displayedIds.join(",");
 
@@ -30,7 +37,9 @@ export default async function NewsPage() {
         </p>
       )}
 
-      <NewsListSection news={news} />
+      <SpoilerGate spoilerKey={spoiler && `news-${spoiler}`} label={tSpoiler("news")}>
+        <NewsListSection news={news} />
+      </SpoilerGate>
     </div>
   );
 }

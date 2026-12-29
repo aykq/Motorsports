@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { PracticeSection, type PracticeLabels } from "@/components/race/PracticeSection";
 import { QualifyingSection, type QualifyingLabels } from "@/components/race/QualifyingSection";
 import { RaceResultsSection, type RaceLabels } from "@/components/race/RaceResultsSection";
@@ -41,6 +42,7 @@ interface Props {
   practiceLabels: PracticeLabels;
   qualifyingLabels: QualifyingLabels;
   raceLabels: RaceLabels;
+  spoilerKeys: Partial<Record<TabType, string | null>>;
 }
 
 export function SessionTabs({
@@ -62,6 +64,7 @@ export function SessionTabs({
   practiceLabels,
   qualifyingLabels,
   raceLabels,
+  spoilerKeys,
 }: Props) {
   const [active, setActive] = useState<TabType>(defaultTab);
 
@@ -104,6 +107,7 @@ export function SessionTabs({
 
       {/* Content */}
       <div key={active} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <SpoilerGate spoilerKey={spoilerKeys[active] ?? null}>
         {isPractice && (
           <PracticeSection
             sessionLabel={activeTab.fullLabel}
@@ -152,6 +156,7 @@ export function SessionTabs({
             slug={slug}
           />
         )}
+        </SpoilerGate>
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 import { getCachedStandings, getCachedDrivers } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
 import { getStandingsSeason } from "@/lib/season";
+import { getSeriesStandingsSpoiler } from "@/lib/viewer";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { getF1Team } from "@/lib/f1-teams";
 import { TeamLogo } from "@/components/series/TeamLogo";
@@ -34,6 +36,8 @@ export default async function TeamsPage({ params }: Props) {
     getCachedDrivers(slug),
   ]);
 
+  const spoiler = await getSeriesStandingsSpoiler(slug, year);
+
   const driversByTeam = drivers.reduce<Record<string, Driver[]>>((acc, d) => {
     const key = d.teamId ?? "";
     if (key) {
@@ -55,6 +59,7 @@ export default async function TeamsPage({ params }: Props) {
 
       <SeriesSubNav slug={slug} color={config.color} active="teams" />
 
+      <SpoilerGate spoilerKey={spoiler}>
       <div className="space-y-3">
         {standings.map((s) => {
           const teamId = s.team?.id;
@@ -101,6 +106,7 @@ export default async function TeamsPage({ params }: Props) {
           );
         })}
       </div>
+      </SpoilerGate>
 
       {standings.length === 0 && (
         <div className="text-center py-16 text-muted-foreground">

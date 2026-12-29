@@ -116,7 +116,7 @@ function relational(table: PgTable) {
 
 export const db = {
   query: Object.fromEntries(
-    ["cachedRaces", "cachedStandings", "cachedDrivers", "cachedCircuits", "cachedRaceDetails", "cachedNews", "sentNotifications", "pushSubscriptions", "errorLog", "appSettings", "notificationLog"].map(
+    ["cachedRaces", "cachedStandings", "cachedDrivers", "cachedCircuits", "cachedRaceDetails", "cachedNews", "sentNotifications", "pushSubscriptions", "errorLog", "appSettings", "notificationLog", "users"].map(
       (key) => [key, relational((schema as unknown as Record<string, PgTable>)[key])]
     )
   ),

@@ -26,6 +26,8 @@ export const users = pgTable("user", {
   theme: text("theme"), // 'light' | 'dark' | 'system' — null means use browser default
   status: text("status").default("pending").notNull(), // 'pending' | 'approved' | 'blocked'
   role: text("role").default("user").notNull(), // 'user' | 'admin'
+  favoriteDriver: text("favorite_driver"), // F1 driver id
+  hideResults: boolean("hide_results").default(false).notNull(),
 });
 
 export const accounts = pgTable(

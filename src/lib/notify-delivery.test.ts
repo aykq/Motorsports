@@ -13,7 +13,7 @@ vi.mock("@/lib/error-log", () => ({ logError: m.logError }));
 
 import { db, failTable, healTable, resetDb, tableRows } from "@/test/fake-db";
 import { HOUR, MINUTE, NOW, at, makeRace, seedDetail, seedRace, showNonF1, subscribe, emptyDetail } from "@/test/fixtures";
-import { cachedRaces, notificationLog, pushSubscriptions, sentNotifications } from "@/db/schema";
+import { cachedRaces, notificationLog, pushSubscriptions, sentNotifications, users } from "@/db/schema";
 import { getCancelledRaceOverrides } from "@/lib/adapters/f1/cancelled-races";
 import { notifySessions } from "./notify-sessions";
 import type { Race, RaceSession } from "@/types/series";
@@ -201,6 +201,52 @@ describe("results notifications", () => {
 
     vi.setSystemTime(NOW + 4 * HOUR + MINUTE);
     expect(await results()).toEqual(["[wec R1 race] results"]);
+  });
+});
+
+describe("results wording per subscriber", () => {
+  const results = [
+    { position: 1, driverId: "norris", driverName: "Lando Norris", status: "Finished", points: 25 },
+    { position: 2, driverId: "max_verstappen", driverName: "Max Verstappen", status: "Finished", points: 18 },
+    ...Array.from({ length: 18 }, (_, i) => ({ position: i + 3, driverId: `d${i}`, driverName: `D ${i}`, status: "Finished", points: 0 })),
+  ] as never;
+
+  const viewer = (favoriteDriver: string | null, hideResults = false) =>
+    db.insert(users).values({ id: "u1", email: "a@test.local", favoriteDriver, hideResults, status: "approved", role: "user" });
+
+  beforeEach(() => seedRace("f1", raceWith("race", -2 * HOUR, { results })));
+
+  it("names the favourite driver's finish and points", async () => {
+    await viewer("max_verstappen");
+
+    await notifySessions();
+
+    expect(payloads()[0].title).toContain("Verstappen 2. bitirdi");
+    expect(payloads()[0].body).toContain("+18 puan");
+    expect(payloads()[0]).not.toHaveProperty("personal");
+  });
+
+  it.each([
+    ["results are hidden", "max_verstappen", true],
+    ["there is no favourite", null, false],
+    ["the favourite did not take part", "someone_else", false],
+  ])("keeps the general message when %s", async (_label, favorite, hide) => {
+    await viewer(favorite, hide);
+
+    await notifySessions();
+
+    expect(payloads()[0].title).toContain("Sonuçları Açıklandı");
+    expect(JSON.stringify(payloads()[0])).not.toMatch(/Verstappen|Norris/);
+  });
+
+  it("still sends the general message when the preferences cannot be read", async () => {
+    await viewer("max_verstappen");
+    failTable(users);
+
+    await notifySessions();
+
+    expect(payloads()[0].title).toContain("Sonuçları Açıklandı");
+    healTable(users);
   });
 });
 

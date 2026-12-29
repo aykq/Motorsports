@@ -1,6 +1,8 @@
 import { getCachedStandings, getCachedDrivers, getCachedSchedule } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
 import { getStandingsSeason } from "@/lib/season";
+import { getSeriesStandingsSpoiler } from "@/lib/viewer";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { getF1Team } from "@/lib/f1-teams";
 import { TeamLogo } from "@/components/series/TeamLogo";
 import { notFound } from "next/navigation";
@@ -48,6 +50,7 @@ export default async function TeamDetailPage({ params }: Props) {
       getCachedSchedule(slug, year),
     ]);
 
+  const spoiler = await getSeriesStandingsSpoiler(slug, year);
   const standing = teamStandings.find((s) => s.team?.id === id);
   const teamDrivers = drivers.filter((d) => d.teamId === id);
   if (!standing && teamDrivers.length === 0) notFound();
@@ -110,6 +113,7 @@ export default async function TeamDetailPage({ params }: Props) {
         </div>
       </div>
 
+      <SpoilerGate spoilerKey={spoiler}>
       <div className="px-4 space-y-6">
         {/* ── Stats ── */}
         {standing && (
@@ -301,6 +305,7 @@ export default async function TeamDetailPage({ params }: Props) {
           </section>
         )}
       </div>
+      </SpoilerGate>
     </div>
   );
 }

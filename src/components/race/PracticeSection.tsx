@@ -43,6 +43,7 @@ export function PracticeSection({ sessionLabel, results, labels, slug, maxRows }
             return (
               <div
                 key={r.driverNumber ?? r.driverName}
+                data-driver={r.driverId}
                 className={cn(
                   "grid grid-cols-[1.5rem_1fr_4rem_4rem] items-center gap-1 text-xs px-3 py-2 hover:bg-accent/30 transition-colors",
                   isP1 && "bg-purple-500/5 border-l-2 border-purple-500/40"
