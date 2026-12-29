@@ -160,6 +160,14 @@
     "now": "Now",
     "nextRace": "Next"
   },
+  "calendarSubscribe": {
+    "title": "Add to calendar",
+    "hint": "Races show up in the calendar on your phone or computer. If a time changes, the calendar updates itself.",
+    "allSessions": "Every session, including practice",
+    "deviceCalendar": "Device calendar",
+    "copyLink": "Copy link",
+    "copied": "Copied"
+  },
   "standingsPage": {
     "summary": "{year} Season Summary",
     "driverChampion": "Drivers' champion",
@@ -234,13 +242,8 @@
     "championship": "Championship Standings (After This Race)",
     "driverChampionship": "Driver Championship",
     "teamChampionship": "Constructor Championship",
-    "quotes": "Driver & Team Quotes",
-    "quotesCompleted": "Quotes from this race will appear here soon, powered by AI analysis.",
-    "quotesPending": "Driver and team quotes will be collected here during race week with AI.",
-    "analysis": "Technical & Strategy Analysis",
-    "updates": "Expected Updates",
-    "analysisCompleted": "Strategy analysis and the impact of team updates will appear here soon, powered by AI.",
-    "analysisPending": "Technical updates from teams and their impact analysis will appear here with AI.",
+    "recap": "Race Recap",
+    "recapNote": "Written by AI from the race data on this site only.",
     "noDataPending": "Race data will appear here after the race is completed.",
     "dataFooter": "Data: Jolpica (Ergast) · OpenF1 · Open-Meteo",
     "ist": "IST",

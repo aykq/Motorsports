@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { logError } from "@/lib/error-log";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -63,6 +64,45 @@ export async function translateRaceControlMessages(messages: string[]): Promise<
   } catch (err) {
     logError({ source: "gemini/translate", severity: "error", message: err instanceof Error ? err.message : String(err) });
     return [];
+  }
+}
+
+const RACE_RECAP_SYSTEM_PROMPT = `You write short Formula 1 race recaps for a companion app.
+You get verified race data as JSON. It is your only source.
+Rules:
+- 3 to 5 sentences, 60 to 110 words per language.
+- Start with who won and how. Then the turning points: big moves from the grid, tyre strategy, safety cars, penalties, notable retirements. Do not mention the championship.
+- State only what the data shows. Never give a reason, quote, weather detail or overtake the data does not contain. If a retirement has no cause in the data, do not suggest one.
+- Every number must match the data. "grid" is the starting place, "result" is the winner's time or the gap to the winner.
+- "raceControl" may name cars by number and code. Name the offence only as written there.
+- Use a driver's name as given, then the surname. No em dashes, no hype, no closing phrase, no headings.
+- Return ONLY a JSON object: {"en": "English recap", "tr": "Turkish recap"}. The Turkish text must read naturally, not like a translation. In Turkish, pole position is "pole pozisyonu", a retired driver "yarış dışı kaldı" and a safety car is "güvenlik aracı".`;
+
+export async function summarizeRace(facts: object): Promise<{ tr: string; en: string } | null> {
+  if (!GEMINI_API_KEY) return null;
+
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: RACE_RECAP_SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(facts) }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText} (model: ${GEMINI_MODEL})`);
+
+    const data = await res.json();
+    const recap = z
+      .object({ tr: z.string().min(80).max(1500), en: z.string().min(80).max(1500) })
+      .parse(JSON.parse(data.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}"));
+    return recap;
+  } catch (err) {
+    logError({ source: "gemini/race-recap", severity: "warning", message: err instanceof Error ? err.message : String(err) });
+    return null;
   }
 }
 

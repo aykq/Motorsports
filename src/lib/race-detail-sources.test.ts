@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const m = vi.hoisted(() => {
   const source = () => vi.fn();
   return {
+    summarizeRace: vi.fn(),
     jolpica: {
       jolpicaFetchSchedule: source(),
       jolpicaFetchResults: source(),
@@ -46,7 +47,7 @@ vi.mock("@/lib/adapters/f1/jolpica", () => m.jolpica);
 vi.mock("@/lib/adapters/f1/openf1", () => m.openf1);
 vi.mock("@/lib/adapters/f1/motorsport-com-scraper", () => m.mscom);
 vi.mock("@/lib/weather", () => ({ fetchRaceWeather: vi.fn(async () => []) }));
-vi.mock("@/lib/gemini", () => ({ translateRaceControlMessages: vi.fn(async () => []) }));
+vi.mock("@/lib/gemini", () => ({ translateRaceControlMessages: vi.fn(async () => []), summarizeRace: m.summarizeRace }));
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 
 import { resetDb } from "@/test/fake-db";
@@ -153,6 +154,31 @@ describe("syncRaceDetails", () => {
     await settle(syncRaceDetails("f1", 2026, [completedRace()]));
 
     expect(storedDetail(1)?.driverStandingsAfter).toEqual([{ position: 1, points: 50, wins: 2 }]);
+  });
+
+  it("replaces standings that still showed the round before, round after round", async () => {
+    const standing = (points: number) => [{ position: 1, points, wins: 1 }];
+    for (const round of [1, 2, 3]) await seedDetail(round, { ...settled(), driverStandingsAfter: standing(round === 1 ? 25 : 25 * (round - 1)) });
+    m.jolpica.jolpicaFetchRoundDriverStandings.mockImplementation(async (_season: number, round: number) => standing(25 * round));
+
+    await settle(syncRaceDetails("f1", 2026, [3, 1, 2].map((round) => completedRace({ round }))));
+
+    expect([1, 2, 3].map((round) => storedDetail(round)?.driverStandingsAfter[0].points)).toEqual([25, 50, 75]);
+    expect(m.jolpica.jolpicaFetchRoundDriverStandings).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for at most three recaps in one run, also when none succeeds", async () => {
+    const races = [1, 2, 3, 4].map((round) => completedRace({ round, results: rows(20) }));
+    for (const { round } of races) await seedDetail(round, settled());
+
+    await settle(syncRaceDetails("f1", 2026, races));
+    expect(m.summarizeRace).toHaveBeenCalledTimes(3);
+
+    m.summarizeRace.mockResolvedValue({ tr: "0 kazandı", en: "0 won" });
+    await settle(syncRaceDetails("f1", 2026, races));
+    await settle(syncRaceDetails("f1", 2026, races));
+    expect(m.summarizeRace).toHaveBeenCalledTimes(7);
+    expect(storedDetail(4)?.recap?.en).toBe("0 won");
   });
 
   it("asks no source about a race that is already complete", async () => {

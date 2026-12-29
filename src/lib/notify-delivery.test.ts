@@ -211,10 +211,32 @@ describe("results wording per subscriber", () => {
     ...Array.from({ length: 18 }, (_, i) => ({ position: i + 3, driverId: `d${i}`, driverName: `D ${i}`, status: "Finished", points: 0 })),
   ] as never;
 
-  const viewer = (favoriteDriver: string | null, hideResults = false) =>
-    db.insert(users).values({ id: "u1", email: "a@test.local", favoriteDriver, hideResults, status: "approved", role: "user" });
+  const viewer = (favoriteDriver: string | null, hideResults = false, language = "tr") =>
+    db.insert(users).values({ id: "u1", email: "a@test.local", favoriteDriver, hideResults, language, status: "approved", role: "user" });
 
   beforeEach(() => seedRace("f1", raceWith("race", -2 * HOUR, { results })));
+
+  it.each([
+    ["max_verstappen", "Race: Verstappen finished P2", "+18 points"],
+    [null, "Race results are in", "Example Grand Prix"],
+  ])("writes in English for an English user with favourite %s", async (favorite, title, body) => {
+    await viewer(favorite, false, "en");
+
+    await notifySessions();
+
+    expect(payloads()[0].title).toContain(title);
+    expect(payloads()[0].body).toContain(body);
+  });
+
+  it("announces the start in English too", async () => {
+    resetRaces();
+    await seedRace("f1", raceWith("qualifying", 15 * MINUTE));
+    await viewer(null, false, "en");
+
+    await notifySessions();
+
+    expect(payloads()[0].title).toContain("Qualifying starts in 15 minutes");
+  });
 
   it("names the favourite driver's finish and points", async () => {
     await viewer("max_verstappen");

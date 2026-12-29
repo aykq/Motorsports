@@ -1,5 +1,5 @@
 import { cache } from "react";
-import type { Driver, Race, RaceDetail, RaceResult, PracticeDriverResult, QualifyingDriverResult, TireStint } from "@/types/series";
+import type { Driver, Race, RaceDetail, RaceResult, PracticeDriverResult, QualifyingDriverResult, Standing, TireStint } from "@/types/series";
 import { getCachedDrivers, getCachedSchedule, getRaceDetailRaw, setCachedRaceDetail, setCachedSchedule } from "@/lib/cache";
 import { mergeFetchedRaceDetail, reconcilePracticeDriverIds } from "@/lib/race-detail-merge";
 import {
@@ -30,6 +30,7 @@ import { normalizeScrapedResults } from "@/lib/adapters/f1/normalize-scraped-res
 import { fetchRaceWeather } from "@/lib/weather";
 import { translateRaceControlMessages } from "@/lib/gemini";
 import { logError } from "@/lib/error-log";
+import { needsRecap, writeRecap } from "@/lib/race-recap";
 import { ensureOrder, hasConsistentPositions, rankByLapTime, rankByTimes, renumberByPosition } from "@/lib/adapters/f1/session-order";
 import { firstNonEmpty, isReadyToAnnounce, isSessionComplete, type ResultSource, type SourceStep } from "@/lib/source-chain";
 
@@ -187,8 +188,10 @@ function sprintSources(
 
 const hasQualifyingTimes = (rows: QualifyingDriverResult[] | undefined) => !!rows?.some((r) => r.q1 || r.q2 || r.q3);
 
+const totalPoints = (standings: Standing[] | undefined) => (standings ?? []).reduce((sum, s) => sum + s.points, 0);
+
 // Jolpica fills these in hours after the race, when the session windows are already closed.
-async function refillLateData(season: number, race: Race, stored: RaceDetail): Promise<RaceDetail | null> {
+async function refillLateData(season: number, race: Race, stored: RaceDetail, standingsStale: boolean): Promise<RaceDetail | null> {
   const patch: Partial<RaceDetail> = {};
 
   if (race.sessions.some((s) => s.type === "qualifying") && !hasQualifyingTimes(stored.qualifyingResults)) {
@@ -201,13 +204,15 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail): P
     }
   }
 
-  if (!stored.driverStandingsAfter?.length) {
+  if (!stored.driverStandingsAfter?.length || standingsStale) {
     const [drivers, teams] = await Promise.all([
       jolpicaFetchRoundDriverStandings(season, race.round),
       jolpicaFetchRoundTeamStandings(season, race.round),
     ]);
-    if (drivers.length) patch.driverStandingsAfter = drivers;
-    if (teams.length) patch.teamStandingsAfter = teams;
+    if (totalPoints(drivers) > totalPoints(stored.driverStandingsAfter)) {
+      patch.driverStandingsAfter = drivers;
+      if (teams.length) patch.teamStandingsAfter = teams;
+    }
   }
 
   return Object.keys(patch).length ? { ...stored, ...patch } : null;
@@ -261,6 +266,9 @@ export const getRaceDetail = cache(
   }
 );
 
+// The first run has a whole season to write, and the free Gemini quota is per minute.
+const RECAPS_PER_RUN = 3;
+
 export async function syncRaceDetails(
   slug: string,
   season: number,
@@ -270,11 +278,14 @@ export async function syncRaceDetails(
 
   const errors: string[] = [];
   let synced = 0;
+  let recapsLeft = RECAPS_PER_RUN;
+  let pointsBefore = 0;
 
   // Whole current season, not a 14-day window. Fully-populated races take the
   // fast path below (one DB read, no API); only real gaps hit OpenF1, and the
   // *Fetched flags stop them retrying once healed.
-  for (const race of races.filter((r) => r.status === "completed" || r.status === "live")) {
+  const started = races.filter((r) => r.status === "completed" || r.status === "live").sort((a, b) => a.round - b.round);
+  for (const race of started) {
     try {
       const isCompleted = race.status === "completed";
 
@@ -319,12 +330,15 @@ export async function syncRaceDetails(
           !missingStintsData &&
           !missingSprintResults
         ) {
-          const refilled = await refillLateData(season, race, rawDetail);
+          // Right after a race Jolpica still answers with the standings from the round before.
+          const standingsStale = pointsBefore > 0 && totalPoints(rawDetail.driverStandingsAfter) <= pointsBefore;
+          const refilled = await refillLateData(season, race, rawDetail, standingsStale);
           if (refilled) {
             await setCachedRaceDetail(slug, season, race.round, refilled);
             rawDetail = refilled;
             synced++;
           }
+          pointsBefore = Math.max(pointsBefore, totalPoints(rawDetail.driverStandingsAfter));
 
           // Practice driver ids are derived from race.results by car number and
           // written once; if race.results ids were later corrected, re-derive.
@@ -363,10 +377,17 @@ export async function syncRaceDetails(
               rawDetail.raceControl.map((e) => e.message)
             );
             if (translated.length) {
-              await setCachedRaceDetail(slug, season, race.round, {
-                ...rawDetail,
-                raceControlTr: translated,
-              });
+              rawDetail = { ...rawDetail, raceControlTr: translated };
+              await setCachedRaceDetail(slug, season, race.round, rawDetail);
+              synced++;
+            }
+          }
+
+          if (recapsLeft > 0 && needsRecap(race, rawDetail)) {
+            recapsLeft--;
+            const recap = await writeRecap(race, rawDetail);
+            if (recap) {
+              await setCachedRaceDetail(slug, season, race.round, { ...rawDetail, recap });
               synced++;
             }
           }
