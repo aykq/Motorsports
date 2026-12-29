@@ -82,6 +82,7 @@ function QualifyingRow({
 
   return (
     <div
+      data-driver={result.driverId}
       className={cn(
         "grid grid-cols-[2rem_1fr_4rem_4rem] items-center gap-1 text-xs px-3 py-2.5 hover:bg-accent/30 transition-colors border-b border-border last:border-0",
         isPole && "bg-yellow-500/5 border-l-4 border-yellow-500/50"

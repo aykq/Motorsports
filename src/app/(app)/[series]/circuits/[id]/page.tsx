@@ -5,6 +5,9 @@ import { CircuitHistoryCard } from "./CircuitHistoryCard";
 import { CircuitLayoutImage } from "@/components/race/CircuitLayoutImage";
 import { Badge } from "@/components/ui/badge";
 import { Countdown } from "@/components/race/Countdown";
+import { sessionSpoilerKey } from "@/lib/spoilers";
+import { getSpoilerFilter } from "@/lib/viewer";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { notFound } from "next/navigation";
 import { MapPin, Zap, ExternalLink } from "lucide-react";
 import { BackButton } from "@/components/layout/BackButton";
@@ -77,6 +80,8 @@ export default async function CircuitDetailPage({ params }: Props) {
   const { specs, mapUrl: layoutUrl } = slug === "f1" ? await getF1CircuitInfo(id) : { specs: null, mapUrl: null };
   const circuitHistory = slug === "f1" ? await getF1CircuitHistory(id) : null;
   const latestCompleted = completedRaces[0];
+  const hidden = await getSpoilerFilter();
+  const raceSpoiler = (race: RaceWithYear) => (slug === "f1" ? hidden(sessionSpoilerKey(race, race.raceYear, "race")) : null);
   const totalLaps = latestCompleted?.results?.[0]?.laps ?? specs?.officialLaps;
   const fastestLapResult = latestCompleted?.results?.find((r) => r.fastestLap);
   const raceWinner = latestCompleted?.results?.[0];
@@ -181,6 +186,7 @@ export default async function CircuitDetailPage({ params }: Props) {
               ? t("thisSeason", { year: currentYear })
               : t("latestRace", { year: latestCompleted.raceYear })}
           </h2>
+          <SpoilerGate spoilerKey={raceSpoiler(latestCompleted)}>
           <div className="rounded-lg border border-border overflow-hidden">
             {raceWinner && (
               <div className="flex items-center gap-3 px-3 py-2.5 border-b border-border last:border-0 text-sm">
@@ -204,6 +210,7 @@ export default async function CircuitDetailPage({ params }: Props) {
               </div>
             )}
           </div>
+          </SpoilerGate>
         </section>
       )}
 
@@ -290,7 +297,7 @@ export default async function CircuitDetailPage({ params }: Props) {
                       )}
                     </span>
                   </div>
-                  {winner && (
+                  {winner && !raceSpoiler(race) && (
                     <p className="text-xs text-muted-foreground">
                       {t("winnerLabel")} <span className="text-foreground font-medium">{winner.driverName}</span>
                       {winner.time && <span> · {winner.time}</span>}

@@ -4,12 +4,15 @@ import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
 import { getLastCompletedRace, getNextRace, getTopDriversWithPoints, getUpcomingRaces } from "@/lib/home-hub";
 import { getScheduleSeason, getStandingsSeason } from "@/lib/season";
 import { getSeriesConfig } from "@/lib/series-config";
+import { latestSpoilerKey, POINTS_SESSIONS, RESULT_SESSIONS, sessionSpoilerKey } from "@/lib/spoilers";
+import { getSpoilerFilter } from "@/lib/viewer";
 import { formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
 import { HomeRaceCard } from "@/components/calendar/HomeRaceCard";
 import { SeriesHubWidgets } from "@/components/calendar/SeriesHubWidgets";
 import { NewsStrip } from "@/components/news/NewsStrip";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RaceTimeline } from "@/components/race/RaceTimeline";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { SeriesSubNav } from "@/components/series/SeriesSubNav";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -53,6 +56,9 @@ export async function F1Home() {
     points: s.points,
   }));
 
+  const [hidden, tSpoiler] = await Promise.all([getSpoilerFilter(), getTranslations("spoiler")]);
+  const newsSpoiler = hidden(latestSpoilerKey(races, season, RESULT_SESSIONS));
+
   const { circuitPhotoUrl, circuitCoords } = getCircuitPresentation(SLUG, nextRace);
 
   return (
@@ -75,6 +81,8 @@ export async function F1Home() {
         lastRaceSeason={lastRaceSeason}
         topDrivers={getTopDriversWithPoints(driverStandings, drivers, 5)}
         teamStandingsRows={teamStandingsRows}
+        lastRaceSpoiler={hidden(lastRace && sessionSpoilerKey(lastRace, lastRaceSeason, "race"))}
+        standingsSpoiler={hidden(latestSpoilerKey(standingsRaces, standingsSeason, POINTS_SESSIONS))}
         labels={{
           nextRound: tSeries("nextRound"),
           viewDetails: tSeries("viewDetails"),
@@ -88,6 +96,7 @@ export async function F1Home() {
           posLabel: tCalendar("posLabel"),
           nameLabel: tCalendar("nameLabel"),
           pointsLabel: tCalendar("pointsLabel"),
+          standingsHidden: tSpoiler("standings"),
         }}
       />
 
@@ -118,7 +127,9 @@ export async function F1Home() {
         </section>
       )}
 
-      <NewsStrip news={news} color={config.color} title={tSeries("latestNews")} viewAllLabel={tSeries("viewAll")} />
+      <SpoilerGate spoilerKey={newsSpoiler && `news-${newsSpoiler}`} label={tSpoiler("news")}>
+        <NewsStrip news={news} color={config.color} title={tSeries("latestNews")} viewAllLabel={tSeries("viewAll")} />
+      </SpoilerGate>
 
       {races.length === 0 && (
         <p className="text-center py-16 text-sm text-muted-foreground">{tSeries("noData")}</p>

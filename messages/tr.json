@@ -80,6 +80,15 @@
       "seriesQuestion": "Hangi seriler için bildirim almak istiyorsun?",
       "sessionTypesLabel": "Seans tercihleri"
     },
+    "f1": {
+      "title": "F1 Tercihleri",
+      "favoriteDriver": "Favori pilot",
+      "noFavorite": "Seçilmedi",
+      "favoriteHint": "Sonuç bildirimleri onun derecesini yazar, tablolarda satırı öne çıkar.",
+      "hideResults": "Sonuçları gizle",
+      "hideResultsHint": "Son 7 günün sıralama ve yarış sonuçları sen açana kadar gizli kalır. Bildirimler sonucu yazmaz.",
+      "saveFailed": "Kaydedilemedi, tekrar dene."
+    },
     "appearance": {
       "title": "Görünüm",
       "language": "Dil",
@@ -116,6 +125,12 @@
     "title": "Hesap Engellendi",
     "subtitle": "Hesabınıza erişim engellendi.",
     "waitingUnblock": "Engel kaldırılırsa otomatik yönlendirileceksiniz."
+  },
+  "spoiler": {
+    "hidden": "Sonuç gizli",
+    "standings": "Puan durumu son sonucu ele verebilir",
+    "news": "Haber başlıkları son sonucu ele verebilir",
+    "show": "Göster"
   },
   "signout": {
     "loading": "Çıkış yapılıyor..."

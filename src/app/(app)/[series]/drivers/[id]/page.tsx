@@ -1,6 +1,8 @@
 import { getCachedDrivers, getCachedScheduleMultiYear, getCachedStandings } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
 import { getStandingsSeason } from "@/lib/season";
+import { getSeriesStandingsSpoiler } from "@/lib/viewer";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
 import { getMotoGPTeam, getMotoGPTeamByName } from "@/lib/motogp-teams";
 import { notFound } from "next/navigation";
@@ -80,6 +82,7 @@ export default async function DriverDetailPage({ params }: Props) {
   }
   if (!driver) notFound();
 
+  const spoiler = await getSeriesStandingsSpoiler(slug, year);
   const standing = driverStandings.find((s) => s.driver?.id === id);
   const isMotoSeries = ["motogp", "moto2", "moto3"].includes(slug);
   const f1Team = slug === "f1"
@@ -164,6 +167,7 @@ export default async function DriverDetailPage({ params }: Props) {
         </div>
       </div>
 
+      <SpoilerGate spoilerKey={spoiler}>
       <div className="px-4 space-y-6">
         {/* ── Stats ── */}
         {standing && (
@@ -186,6 +190,7 @@ export default async function DriverDetailPage({ params }: Props) {
         {/* ── Race Results ── */}
         <DriverRaceResultsSection slug={slug} raceResults={raceResults} />
       </div>
+      </SpoilerGate>
     </div>
   );
 }

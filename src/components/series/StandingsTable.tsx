@@ -7,6 +7,7 @@ export interface StandingsRow {
   sub: string;
   href: string;
   points: number;
+  driverId?: string;
 }
 
 export interface StandingsTableProps {
@@ -29,6 +30,7 @@ export function StandingsTable({ color, rows, posLabel = "Pos", nameLabel = "Nam
           <Link
             key={`${s.position}-${s.name}-${i}`}
             href={s.href}
+            data-driver={s.driverId}
             className={cn(
               "flex items-center px-4 py-3 hover:bg-white/5 transition-colors animate-in fade-in duration-300",
               i < rows.length - 1 ? "border-b border-border" : ""

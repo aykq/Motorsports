@@ -6,7 +6,8 @@ import { getSeriesConfig } from "@/lib/series-config";
 import { recomputeRaceStatus, getRaceDetailRaw } from "@/lib/cache";
 import { getShowNonF1Series } from "@/lib/app-settings";
 import { raceDurationHours } from "@/lib/race-duration";
-import type { Race, RaceDetail } from "@/types/series";
+import { favoriteResult } from "@/lib/favorite-result";
+import type { Race, RaceDetail, SessionType } from "@/types/series";
 
 const STATUS_DRIVEN_SERIES = new Set(["motogp", "moto2", "moto3", "wec"]);
 
@@ -38,6 +39,12 @@ export async function isF1SessionResultsReady(
   if (!flags) return false;
   const detail = await getRaceDetailRaw(seriesSlug, season, round);
   return flags.some((flag) => Boolean(detail?.[flag]));
+}
+
+async function getF1SessionResults(season: number, race: Race, type: SessionType) {
+  if (type === "race") return race.results ?? [];
+  const detail = await getRaceDetailRaw("f1", season, race.round);
+  return detail?.[`${type}Results`] ?? [];
 }
 
 const RESULTS_WINDOW: Record<string, number> = {
@@ -296,9 +303,16 @@ export async function notifySessions(): Promise<NotifySessionsResult> {
 
         if (!resultsReady) continue;
 
+        const f1Results = row.seriesSlug === "f1" ? await getF1SessionResults(row.season, race, session.type) : [];
+        const resultsBody = `${seriesName} · ${race.name} — ${race.circuitName}`;
+
         report(`${tag} results`, state.sent, await dispatch(notif, state, {
           title: `${icon} ${label} Sonuçları Açıklandı`,
-          body: `${seriesName} · ${race.name} — ${race.circuitName}`,
+          body: resultsBody,
+          personal: ({ favoriteDriver, hideResults }) => {
+            const own = favoriteDriver && !hideResults ? favoriteResult(f1Results, favoriteDriver, session.type) : null;
+            return own && { title: `${icon} ${label}: ${own.summary}`, body: own.points > 0 ? `${resultsBody} · +${own.points} puan` : resultsBody };
+          },
           url: `/${row.seriesSlug}/races/${race.round}?year=${row.season}`,
           tag: pushTag,
           ttl: RESULTS_TTL_S,

@@ -17,12 +17,18 @@ function ensureVapid() {
   vapidConfigured = true;
 }
 
+export interface PushViewer {
+  favoriteDriver: string | null;
+  hideResults: boolean;
+}
+
 export interface PushPayload {
   title: string;
   body: string;
   url?: string;
   tag?: string;
   ttl?: number; // seconds the push service may hold it for an offline device
+  personal?: (viewer: PushViewer) => { title: string; body: string } | null;
 }
 
 const DEFAULT_TTL_S = 6 * 60 * 60;
@@ -34,6 +40,20 @@ export interface PushDelivery {
   retryIds: string[]; // subscriptions whose failure may be temporary
 }
 
+// A failure here must not cost anyone the notification, only its personal wording.
+async function loadViewers(userIds: string[]): Promise<Map<string, PushViewer>> {
+  try {
+    const rows = await db.query.users.findMany({
+      where: inArray(users.id, [...new Set(userIds)]),
+      columns: { id: true, favoriteDriver: true, hideResults: true },
+    });
+    return new Map(rows.map((r) => [r.id, r]));
+  } catch (err) {
+    logError({ source: "push/viewers", severity: "warning", message: err instanceof Error ? err.message : String(err) });
+    return new Map();
+  }
+}
+
 // Throws only before the first send, so a caller may safely repeat the whole delivery after an error.
 export async function deliverPush(
   seriesSlug: string,
@@ -42,7 +62,7 @@ export async function deliverPush(
   onlyIds?: string[]
 ): Promise<PushDelivery> {
   ensureVapid();
-  const { ttl = DEFAULT_TTL_S, ...message } = payload;
+  const { ttl = DEFAULT_TTL_S, personal, ...message } = payload;
   const subs = await db.query.pushSubscriptions.findMany();
 
   const targets = subs.filter((s) => {
@@ -53,6 +73,12 @@ export async function deliverPush(
     const allowed = prefs[seriesSlug] ?? DEFAULT_SESSION_TYPES;
     return allowed.includes(sessionType);
   });
+
+  const viewers = personal && targets.length ? await loadViewers(targets.map((s) => s.userId)) : new Map<string, PushViewer>();
+  const messageFor = (userId: string) => {
+    const viewer = viewers.get(userId);
+    return JSON.stringify({ ...message, ...(viewer && personal?.(viewer)) });
+  };
 
   let sent = 0;
   let failed = 0;
@@ -67,7 +93,7 @@ export async function deliverPush(
             endpoint: sub.endpoint,
             keys: sub.keys as { p256dh: string; auth: string },
           },
-          JSON.stringify(message),
+          messageFor(sub.userId),
           { urgency: "high", TTL: ttl }
         );
         sent++;

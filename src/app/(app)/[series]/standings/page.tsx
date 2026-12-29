@@ -1,5 +1,8 @@
 import { getCachedSchedule, getCachedStandings } from "@/lib/cache";
 import { summarizeSeason } from "@/lib/season-summary";
+import { latestSpoilerKey, POINTS_SESSIONS } from "@/lib/spoilers";
+import { getSpoilerFilter } from "@/lib/viewer";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { SeasonSummaryCard } from "@/components/series/SeasonSummaryCard";
 import { getSeriesConfig } from "@/lib/series-config";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -62,6 +65,8 @@ export default async function StandingsPage({ params, searchParams }: Props) {
     getCachedSchedule(activeCat, year),
   ]);
   const summary = summarizeSeason(races);
+  const [hidden, tSpoiler] = await Promise.all([getSpoilerFilter(), getTranslations("spoiler")]);
+  const spoiler = activeCat === "f1" ? hidden(latestSpoilerKey(races, year, POINTS_SESSIONS)) : null;
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -96,6 +101,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
         </div>
       )}
 
+      <SpoilerGate spoilerKey={spoiler} label={tSpoiler("standings")}>
       {summary && (
         <SeasonSummaryCard
           title={t("summary", { year })}
@@ -111,7 +117,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
         />
       )}
 
-      <Tabs defaultValue="driver">
+      <Tabs defaultValue="driver" className={summary ? "mt-6" : undefined}>
         <TabsList className="w-full">
           <TabsTrigger value="driver" className="flex-1">{t("drivers")}</TabsTrigger>
           <TabsTrigger value="team" className="flex-1">{t("teams")}</TabsTrigger>
@@ -131,6 +137,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
                 <Link
                   key={s.position}
                   href={s.driver ? `/${slug}/drivers/${s.driver.id}` : "#"}
+                  data-driver={s.driver?.id}
                   className="flex items-center gap-3 px-3 py-2 rounded-lg bg-card border border-border overflow-hidden relative hover:bg-accent/50 transition-colors animate-in fade-in slide-in-from-bottom-1 duration-300"
                   style={{ animationDelay: `${Math.min(i * 35, 280)}ms` }}
                 >
@@ -234,6 +241,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
           )}
         </TabsContent>
       </Tabs>
+      </SpoilerGate>
     </div>
   );
 }

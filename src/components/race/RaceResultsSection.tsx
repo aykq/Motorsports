@@ -99,7 +99,7 @@ function CompactResultRow({ result, slug }: { result: RaceResult; slug: string }
     : (result.gap ?? (isFinished ? "—" : result.status));
 
   return (
-    <div className="grid grid-cols-[1.75rem_1fr_auto] items-center gap-1 text-xs px-2 py-2 hover:bg-accent/30 transition-colors">
+    <div data-driver={result.driverId} className="grid grid-cols-[1.75rem_1fr_auto] items-center gap-1 text-xs px-2 py-2 hover:bg-accent/30 transition-colors">
       <span className="text-center font-mono font-bold shrink-0 text-muted-foreground text-[11px]">
         {result.position}
       </span>
@@ -148,7 +148,7 @@ function StandingRow({
     : null;
 
   return (
-    <div className={cn(
+    <div data-driver={standing.driver?.id} className={cn(
       "flex items-center gap-3 px-3 py-1.5 text-xs border-b border-border last:border-0 hover:bg-accent/30 transition-colors",
       rank === 1 && "bg-yellow-500/5"
     )}>
@@ -247,6 +247,7 @@ export function RaceResultsSection({
               return (
                 <div
                   key={result.position}
+                  data-driver={result.driverId}
                   className={cn(
                     "grid grid-cols-[2rem_1rem_1fr_2.5rem_6rem] text-xs px-3 py-2.5 hover:bg-accent/30 transition-colors gap-2 animate-in fade-in slide-in-from-left-1 duration-300",
                     "border-l-4",

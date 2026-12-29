@@ -57,6 +57,13 @@
       "when": 1786187801927,
       "tag": "0007_little_supernaut",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798577036464,
+      "tag": "0008_user_f1_preferences",
+      "breakpoints": true
     }
   ]
 }

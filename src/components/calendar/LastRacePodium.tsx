@@ -45,6 +45,7 @@ export function LastRacePodium({ race, season, slug, color, title, pointsAbbr }:
         {top3.map((result, i) => (
           <div
             key={result.driverId}
+            data-driver={result.driverId}
             className={cn(
               "flex items-center gap-3 px-4 py-2.5",
               i < top3.length - 1 && "border-b border-border"

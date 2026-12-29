@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NextRaceHeroCard } from "@/components/series/NextRaceHeroCard";
 import { StandingsTable, type StandingsRow } from "@/components/series/StandingsTable";
+import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { LastRacePodium } from "@/components/calendar/LastRacePodium";
 import { TopDriversStrip } from "@/components/calendar/TopDriversStrip";
 import type { TopDriverEntry } from "@/lib/home-hub";
@@ -19,6 +20,7 @@ export interface SeriesHubLabels {
   posLabel?: string;
   nameLabel?: string;
   pointsLabel?: string;
+  standingsHidden: string;
 }
 
 export interface SeriesHubWidgetsProps {
@@ -33,6 +35,8 @@ export interface SeriesHubWidgetsProps {
   topDrivers: TopDriverEntry[];
   teamStandingsRows: StandingsRow[];
   labels: SeriesHubLabels;
+  lastRaceSpoiler: string | null;
+  standingsSpoiler: string | null;
 }
 
 export function SeriesHubWidgets({
@@ -47,6 +51,8 @@ export function SeriesHubWidgets({
   topDrivers,
   teamStandingsRows,
   labels,
+  lastRaceSpoiler,
+  standingsSpoiler,
 }: SeriesHubWidgetsProps) {
   return (
     <div className="space-y-4">
@@ -67,6 +73,7 @@ export function SeriesHubWidgets({
       {homeRace}
 
       {lastRace && (
+        <SpoilerGate spoilerKey={lastRaceSpoiler} label={`${labels.lastRaceTitle}: ${lastRace.name}`}>
         <LastRacePodium
           race={lastRace}
           season={lastRaceSeason}
@@ -75,8 +82,10 @@ export function SeriesHubWidgets({
           title={labels.lastRaceTitle}
           pointsAbbr={labels.pointsAbbr}
         />
+        </SpoilerGate>
       )}
 
+      <SpoilerGate spoilerKey={standingsSpoiler} label={labels.standingsHidden}>
       {topDrivers.length > 0 && (
         <TopDriversStrip
           entries={topDrivers}
@@ -106,6 +115,7 @@ export function SeriesHubWidgets({
           />
         </section>
       )}
+      </SpoilerGate>
     </div>
   );
 }
