@@ -40,6 +40,7 @@
     "now": "Now",
     "noUpcoming": "No upcoming races found.",
     "noData": "No data available for this series.",
+    "homeRace": "Home race",
     "lastRace": "Last Race",
     "posLabel": "Pos",
     "nameLabel": "Team",
@@ -144,6 +145,14 @@
     "nextRace": "Next"
   },
   "standingsPage": {
+    "summary": "{year} Season Summary",
+    "driverChampion": "Drivers' champion",
+    "teamChampion": "Constructors' champion",
+    "mostWins": "Most wins",
+    "mostPodiums": "Most podiums",
+    "mostFastestLaps": "Most fastest laps",
+    "differentWinners": "Different winners",
+    "winnersOfRaces": "{winners} drivers in {races} races",
     "title": "Standings",
     "season": "{year} Season",
     "drivers": "Drivers",

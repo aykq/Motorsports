@@ -4,6 +4,7 @@ import { getF1CircuitInfo, getF1CircuitHistory } from "@/lib/circuit-data";
 import { CircuitHistoryCard } from "./CircuitHistoryCard";
 import { CircuitLayoutImage } from "@/components/race/CircuitLayoutImage";
 import { Badge } from "@/components/ui/badge";
+import { Countdown } from "@/components/race/Countdown";
 import { notFound } from "next/navigation";
 import { MapPin, Zap, ExternalLink } from "lucide-react";
 import { BackButton } from "@/components/layout/BackButton";
@@ -70,6 +71,7 @@ export default async function CircuitDetailPage({ params }: Props) {
 
   const completedRaces = circuitRaces.filter((r) => r.status === "completed");
   const upcomingRaces = circuitRaces.filter((r) => r.status === "upcoming" || r.status === "live");
+  const nextRace = upcomingRaces.at(-1);
   const cancelledRaces = circuitRaces.filter((r) => r.status === "cancelled");
 
   const { specs, mapUrl: layoutUrl } = slug === "f1" ? await getF1CircuitInfo(id) : { specs: null, mapUrl: null };
@@ -122,6 +124,12 @@ export default async function CircuitDetailPage({ params }: Props) {
       </div>
 
       <div className="px-4 space-y-6">
+      {nextRace && (
+        <section className="rounded-xl bg-card border border-border p-4">
+          <Countdown targetDate={nextRace.date} label={`${nextRace.name} · ${nextRace.raceYear}`} />
+        </section>
+      )}
+
       {/* ── Circuit Layout Image ── */}
       {layoutUrl && <CircuitLayoutImage src={layoutUrl} alt={circuit.name} />}
 

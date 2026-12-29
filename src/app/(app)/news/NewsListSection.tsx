@@ -64,7 +64,7 @@ export function NewsListSection({ news }: { news: NewsListItem[] }) {
                   >
                     {seriesName}
                   </span>
-                  <span className="font-mono text-[10px] text-muted-foreground">
+                  <span suppressHydrationWarning className="font-mono text-[10px] text-muted-foreground">
                     {timeAgo(item.publishedAt, t)}
                   </span>
                 </div>
