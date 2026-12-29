@@ -1,4 +1,4 @@
-import type { SeriesAdapter, Race, Standing, Driver, Circuit, StandingType } from "@/types/series";
+import type { SeriesAdapter, Race, RaceResult, Standing, Driver, Circuit, StandingType } from "@/types/series";
 import {
   jolpicaFetchSchedule,
   jolpicaFetchResults,
@@ -112,10 +112,14 @@ export const f1Adapter: SeriesAdapter = {
     const current = await jolpicaFetchDrivers(season);
     // Jolpica derives drivers from the standings, which stay empty until the first race.
     if (current.length) return mergeDriverHeadshots(current, season);
-    const [previous, onTrack] = await Promise.all([
+    const [everyone, lastResults, onTrack] = await Promise.all([
       jolpicaFetchDrivers(season - 1),
+      jolpicaFetchResults(season - 1).catch(() => new Map<number, RaceResult[]>()),
       fetchLatestOpenF1Drivers(season).catch(() => []),
     ]);
+    // The standings also hold stand-ins and drivers who left during the year; the last race shows the current grid.
+    const finalGrid = new Set(lastResults.get(Math.max(...lastResults.keys()))?.map((r) => r.driverId));
+    const previous = finalGrid.size >= 20 ? everyone.filter((d) => finalGrid.has(d.id)) : everyone;
     const newNumbers = new Map(onTrack.map((d) => [d.name_acronym?.toUpperCase(), d.driver_number]));
     return mergeDriverHeadshots(
       previous.map((d) => ({ ...d, number: newNumbers.get(d.code?.toUpperCase()) ?? d.number })),

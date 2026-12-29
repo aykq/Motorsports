@@ -16,6 +16,7 @@ const F1_DRIVER_IMAGES: Record<string, string> = {
   ocon:           "/f1/drivers/2026haasf1teamestoco01right.webp",
   bearman:        "/f1/drivers/2026haasf1teamolibea01right.webp",
   oliver_bearman: "/f1/drivers/2026haasf1teamolibea01right.webp",
+  rafael_camara:  "/f1/drivers/2026haasf1teamrafcam01right.webp",
   albon:          "/f1/drivers/2026williamsalealb01right.webp",
   sainz:          "/f1/drivers/2026williamscarsai01right.webp",
   hulkenberg:     "/f1/drivers/2026audinichul01right.webp",

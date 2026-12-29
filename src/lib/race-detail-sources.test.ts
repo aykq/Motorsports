@@ -510,6 +510,29 @@ describe("session-sync race control catch-up", () => {
   });
 });
 
+describe("F1 drivers before the season's first race", () => {
+  const driver = (i: number) => ({ id: `d${i}`, firstName: "D", lastName: String(i), nationality: "X" });
+
+  beforeEach(() => {
+    m.jolpica.jolpicaFetchDrivers.mockImplementation(async (season: number) => (season === 2026 ? Array.from({ length: 24 }, (_, i) => driver(i)) : []));
+  });
+
+  it("lists only the drivers of last season's final race", async () => {
+    m.jolpica.jolpicaFetchResults.mockResolvedValue(new Map([[23, rows(22)], [1, rows(24)]]));
+
+    expect((await settle(f1Adapter.fetchDrivers(2027))).map((d) => d.id)).toEqual(rows(22).map((r) => r.driverId));
+  });
+
+  it.each([
+    ["are unavailable", () => m.jolpica.jolpicaFetchResults.mockRejectedValue(new Error("down"))],
+    ["are partial", () => m.jolpica.jolpicaFetchResults.mockResolvedValue(new Map([[23, rows(5)]]))],
+  ])("keeps everyone when last season's results %s", async (_label, arrange) => {
+    arrange();
+
+    expect(await settle(f1Adapter.fetchDrivers(2027))).toHaveLength(24);
+  });
+});
+
 describe("F1 race results from two sources", () => {
   it("ignores a race table published in the first hour", async () => {
     const date = at(-20 * 60_000);
