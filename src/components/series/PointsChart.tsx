@@ -71,9 +71,9 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
 
   return (
     <section className="rounded-xl border border-border bg-card p-4 space-y-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-sm font-semibold">{t("chartTitle")}</h2>
-        <p className="text-xs text-muted-foreground text-right">{roundTitle}</p>
+      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+        <h2 className="shrink-0 font-display text-sm font-semibold">{t("chartTitle")}</h2>
+        <p className="min-w-0 truncate text-xs text-muted-foreground">{roundTitle}</p>
       </div>
 
       <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
