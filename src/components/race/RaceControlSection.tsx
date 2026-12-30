@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslations, useLocale } from "next-intl";
+import { LanguagePills, type ContentLanguage } from "@/components/race/LanguagePills";
 import type { RaceControlEvent } from "@/types/series";
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
 export function RaceControlSection({ events, eventsTr }: Props) {
   const t = useTranslations("racePage");
   const locale = useLocale();
-  const [lang, setLang] = useState<"en" | "tr">(locale === "tr" ? "tr" : "en");
+  const [lang, setLang] = useState<ContentLanguage>(locale === "tr" ? "tr" : "en");
 
   return (
     <div className="space-y-2">
@@ -22,23 +22,7 @@ export function RaceControlSection({ events, eventsTr }: Props) {
         <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
           {t("raceEvents")}
         </h2>
-        <div className="flex items-center gap-1 rounded-full border border-border p-0.5">
-          <Languages className="w-3 h-3 text-muted-foreground ml-1.5" />
-          {(["en", "tr"] as const).map((l) => (
-            <button
-              key={l}
-              onClick={() => setLang(l)}
-              className={cn(
-                "px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors",
-                lang === l
-                  ? "bg-foreground text-background"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {l.toUpperCase()}
-            </button>
-          ))}
-        </div>
+        <LanguagePills value={lang} onChange={setLang} />
       </div>
 
       <div className="rounded-lg border border-border overflow-hidden divide-y divide-border">

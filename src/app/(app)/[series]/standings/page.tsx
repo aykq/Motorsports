@@ -1,4 +1,6 @@
-import { getCachedSchedule, getCachedStandings } from "@/lib/cache";
+import { getCachedSchedule, getCachedStandings, getStandingsByRound } from "@/lib/cache";
+import { pointsProgress } from "@/lib/points-progress";
+import { PointsChart } from "@/components/series/PointsChart";
 import { summarizeSeason } from "@/lib/season-summary";
 import { latestSpoilerKey, POINTS_SESSIONS } from "@/lib/spoilers";
 import { getSpoilerFilter } from "@/lib/viewer";
@@ -59,11 +61,13 @@ export default async function StandingsPage({ params, searchParams }: Props) {
   const latestSeason = await getStandingsSeason(activeCat);
   const year = parseSeason(yearParam) ?? latestSeason;
 
-  const [{ standings: driverStandings }, { standings: teamStandings }, { races }] = await Promise.all([
+  const [{ standings: driverStandings }, { standings: teamStandings }, { races }, standingsByRound] = await Promise.all([
     getCachedStandings(activeCat, year, "driver"),
     getCachedStandings(activeCat, year, "team"),
     getCachedSchedule(activeCat, year),
+    getStandingsByRound(activeCat, year),
   ]);
+  const progress = pointsProgress(races, standingsByRound, driverStandings, config.color);
   const summary = summarizeSeason(races);
   const [hidden, tSpoiler] = await Promise.all([getSpoilerFilter(), getTranslations("spoiler")]);
   const spoiler = activeCat === "f1" ? hidden(latestSpoilerKey(races, year, POINTS_SESSIONS)) : null;
@@ -116,6 +120,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
         </TabsList>
 
         <TabsContent value="driver" className="mt-4 space-y-1.5">
+          {progress && <div className="pb-2.5"><PointsChart key={year} {...progress} /></div>}
           {driverStandings.length === 0 ? (
             <p className="text-center py-8 text-sm text-muted-foreground">{t("noData")}</p>
           ) : (

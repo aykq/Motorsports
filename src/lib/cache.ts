@@ -351,6 +351,14 @@ export async function getRaceDetailRaw(
   return row ? (row.data as RaceDetail) : null;
 }
 
+export async function getStandingsByRound(slug: string, season: number): Promise<Map<number, Standing[]>> {
+  const rows = await db
+    .select({ round: cachedRaceDetails.round, standings: sql<Standing[] | null>`${cachedRaceDetails.data}->'driverStandingsAfter'` })
+    .from(cachedRaceDetails)
+    .where(and(eq(cachedRaceDetails.seriesSlug, slug), eq(cachedRaceDetails.season, season)));
+  return new Map(rows.map((r) => [r.round, r.standings ?? []]));
+}
+
 export async function setCachedRaceDetail(
   slug: string,
   season: number,
