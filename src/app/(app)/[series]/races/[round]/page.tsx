@@ -8,12 +8,13 @@ import { getScheduleSeason, parseSeason } from "@/lib/season";
 import { sessionSpoilerKey } from "@/lib/spoilers";
 import { getSpoilerFilter } from "@/lib/viewer";
 import { SpoilerGate } from "@/components/race/SpoilerGate";
+import { RaceRecapSection } from "@/components/race/RaceRecapSection";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { getShowNonF1Series } from "@/lib/app-settings";
 import { seriesHome } from "@/lib/series-tabs";
 import { notFound } from "next/navigation";
-import { MapPin, Calendar, Clock, Sparkles } from "lucide-react";
+import { MapPin, Calendar, Clock } from "lucide-react";
 import { BackButton } from "@/components/layout/BackButton";
 import { RaceWeatherSection } from "@/components/race/RaceWeatherSection";
 import { SessionTabs, type SessionTab } from "@/components/race/SessionTabs";
@@ -216,25 +217,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
     ? formatDateTime(raceSession.date)
     : { date: "—", time: "—" };
 
-  const recapSection = (
-    <>
-      {/* ── Recap ── */}
-      {recap && (
-        <section className="space-y-2">
-          <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            {t("recap")}
-          </h2>
-          <SpoilerGate spoilerKey={spoilerKeys.race ?? null}>
-            <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-              <p className="text-sm leading-relaxed whitespace-pre-line">{locale === "tr" ? recap.tr : recap.en}</p>
-              <p className="text-[10px] text-muted-foreground">{t("recapNote")}</p>
-            </div>
-          </SpoilerGate>
-        </section>
-      )}
-    </>
-  );
+  const recapSection = recap && <RaceRecapSection recap={recap} spoilerKey={spoilerKeys.race ?? null} />;
 
   const resultSections = (
     <>
