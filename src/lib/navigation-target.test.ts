@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { clickedAddress } from "./navigation-target";
+import { clickedAddress, isOpen } from "./navigation-target";
 
 afterEach(() => { document.body.innerHTML = ""; });
 
@@ -13,9 +13,10 @@ function click(href: string, inApp = true) {
   return (address as URL | null)?.pathname ?? null;
 }
 
-it("reads only clicks that open another page inside the app", () => {
+it("reads only clicks that open a page inside the app", () => {
   expect(click("/f1/teams")).toBe("/f1/teams");
   expect(click("/f1/teams", false)).toBeNull();
   expect(click("https://example.com/f1/teams")).toBeNull();
-  expect(click(window.location.href)).toBeNull();
+  expect(isOpen(new URL(window.location.href))).toBe(true);
+  expect(isOpen(new URL("?year=2025", window.location.href))).toBe(false);
 });

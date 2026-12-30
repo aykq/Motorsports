@@ -4,9 +4,9 @@ import { usePathname } from "next/navigation";
 let target: string | null = null;
 const listeners = new Set<() => void>();
 
-export function setNavigationTarget(pathname: string | null) {
-  if (target === pathname) return;
-  target = pathname;
+export function setNavigationTarget(address: string | null) {
+  if (target === address) return;
+  target = address;
   listeners.forEach((notify) => notify());
 }
 
@@ -15,9 +15,13 @@ function subscribe(notify: () => void) {
   return () => void listeners.delete(notify);
 }
 
-/** The path of the link just pressed, until its page arrives. */
-export function usePendingPathname(): string | null {
+/** Path and query of the link just pressed, until its page arrives. */
+export function usePendingAddress(): string | null {
   return useSyncExternalStore(subscribe, () => target, () => null);
+}
+
+export function usePendingPathname(): string | null {
+  return usePendingAddress()?.split("?")[0] ?? null;
 }
 
 /** Where the user is heading, so menus can react to the press instead of waiting for the page. */
@@ -26,13 +30,16 @@ export function useTargetPathname(): string {
   return usePendingPathname() ?? pathname;
 }
 
-/** The in-app address a click is about to open, or null when it opens nothing new here. */
+/** The in-app address a click is about to open, or null when it opens nothing here. */
 export function clickedAddress(event: MouseEvent): URL | null {
   // Next's Link cancels the browser's own navigation, which is how an in-app one is recognised.
   if (!event.defaultPrevented || !(event.target instanceof Element)) return null;
   const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
   if (!anchor || anchor.target === "_blank") return null;
   const url = new URL(anchor.href);
-  const here = window.location;
-  return url.origin === here.origin && url.pathname + url.search !== here.pathname + here.search ? url : null;
+  return url.origin === window.location.origin ? url : null;
+}
+
+export function isOpen(url: URL): boolean {
+  return url.pathname + url.search === window.location.pathname + window.location.search;
 }
