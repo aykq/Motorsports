@@ -176,6 +176,7 @@ function sprintSources(
 
 const hasQualifyingTimes = (rows: QualifyingDriverResult[] | undefined) => !!rows?.some((r) => r.q1 || r.q2 || r.q3);
 
+const racePoints = (race: Race) => (race.results ?? []).reduce((sum, r) => sum + r.points, 0);
 const totalPoints = (standings: Standing[] | undefined) => (standings ?? []).reduce((sum, s) => sum + s.points, 0);
 
 // Jolpica fills these in hours after the race, when the session windows are already closed.
@@ -194,12 +195,12 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail, po
 
   // Right after a race Jolpica still answers with the standings from the round before.
   const storedPoints = totalPoints(stored.driverStandingsAfter);
-  if (storedPoints <= pointsBefore) {
+  if (storedPoints <= pointsBefore || storedPoints < pointsBefore + racePoints(race)) {
     const [drivers, teams] = await Promise.all([
       jolpicaFetchRoundDriverStandings(season, race.round),
       jolpicaFetchRoundTeamStandings(season, race.round),
     ]);
-    if (totalPoints(drivers) > pointsBefore) {
+    if (totalPoints(drivers) > Math.max(pointsBefore, storedPoints)) {
       patch.driverStandingsAfter = drivers;
       if (teams.length) patch.teamStandingsAfter = teams;
     }
@@ -263,7 +264,7 @@ export function isActiveRaceWeekend(race: Race): boolean {
 // revalidate serves a stale entry to the first visitor after a quiet gap.
 export const getRaceDetail = cache(
   async (slug: string, season: number, round: number): Promise<RaceDetail> => {
-    const cached = await getRaceDetailRaw(slug, season, round);
+    const cached = await getRaceDetailRaw(slug, season, round).catch(() => null);
     return cached ?? EMPTY_DETAIL;
   }
 );
@@ -280,7 +281,7 @@ export async function syncRaceDetails(
 
   const errors: string[] = [];
   let synced = 0;
-  let recapsLeft = RECAPS_PER_RUN;
+  const recapQueue: Array<{ race: Race; detail: RaceDetail }> = [];
   let pointsBefore = 0;
 
   // Whole current season, not a 14-day window. Fully-populated races take the
@@ -380,14 +381,7 @@ export async function syncRaceDetails(
             }
           }
 
-          if (recapsLeft > 0 && needsRecap(race, rawDetail)) {
-            recapsLeft--;
-            const recap = await writeRecap(race, rawDetail);
-            if (recap) {
-              await setCachedRaceDetail(slug, season, race.round, { ...rawDetail, recap });
-              synced++;
-            }
-          }
+          if (needsRecap(race, rawDetail)) recapQueue.push({ race, detail: rawDetail });
           continue;
         }
       }
@@ -422,6 +416,15 @@ export async function syncRaceDetails(
     } catch (err) {
       errors.push(`round ${race.round}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  // Start at a different race each run, so recaps that keep failing cannot use up every attempt.
+  const start = recapQueue.length ? Math.floor(Date.now() / (6 * 60 * 60 * 1000)) % recapQueue.length : 0;
+  for (const { race, detail } of [...recapQueue.slice(start), ...recapQueue.slice(0, start)].slice(0, RECAPS_PER_RUN)) {
+    const recap = await writeRecap(race, detail);
+    if (!recap) continue;
+    await setCachedRaceDetail(slug, season, race.round, { ...detail, recap });
+    synced++;
   }
 
   return { synced, errors };
@@ -562,14 +565,13 @@ export async function syncActiveSessionData(
         }
         if (race.results && race.results.length >= 18) {
           const fresh = await fetchF1RaceDetail(season, race.round, race, true);
-          const existingTr = updated.raceControlTr ?? [];
+          const storedTr = updated.raceControlTr ?? [];
+          const sameEvents = fresh.raceControl.length === storedTr.length && fresh.raceControl[0]?.message === updated.raceControl[0]?.message;
+          const existingTr = sameEvents || !fresh.raceControlFetched ? storedTr : [];
           let raceControlTr = existingTr;
 
           if (fresh.raceControl.length > 0) {
-            const needsTr =
-              !existingTr.length ||
-              fresh.raceControl.length > updated.raceControl.length;
-            if (needsTr) {
+            if (!existingTr.length) {
               await new Promise((r) => setTimeout(r, 2000));
               const translated = await translateRaceControlMessages(
                 fresh.raceControl.map((e) => e.message)

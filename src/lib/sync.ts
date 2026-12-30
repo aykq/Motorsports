@@ -3,6 +3,7 @@ import path from "node:path";
 import { getAdapter } from "@/lib/adapters";
 import {
   getCachedSchedule,
+  renumberRounds,
   setCachedSchedule,
   setCachedStandings,
   setCachedDrivers,
@@ -75,6 +76,24 @@ export interface SyncResult {
 // Sources sometimes return a partial calendar, so a round has to stay missing before it counts as cancelled.
 const CANCEL_AFTER_MISSING_MS = 25 * 60 * 1000;
 
+// Rounds from here on are not real round numbers; pages hide them. 900+ belongs to CANCELLED_RACE_OVERRIDES.
+const DROPPED_ROUND_BASE = 950;
+
+// Jolpica renumbers the season when a race is dropped, so an F1 race is recognised by its circuit.
+function racesByKey(slug: string, races: Race[]): Map<string, Race> {
+  if (slug !== "f1") return new Map(races.map((r) => [String(r.round), r]));
+  const visits = new Map<string, number>();
+  return new Map(
+    [...races]
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      .map((r) => {
+        const visit = (visits.get(r.circuitId) ?? 0) + 1;
+        visits.set(r.circuitId, visit);
+        return [`${r.circuitId}#${visit}`, r];
+      })
+  );
+}
+
 async function mergeRemovedAsCancelled(
   slug: string,
   season: number,
@@ -92,13 +111,26 @@ async function mergeRemovedAsCancelled(
     return { races: [], sourceEmpty: false };
   }
 
-  const incomingRoundSet = new Set(incomingRaces.map((r) => r.round));
+  const existingByKey = racesByKey(slug, existing);
+  const incomingByKey = racesByKey(slug, incomingRaces);
+  const unmatched = [...incomingByKey].filter(([key]) => !existingByKey.has(key)).map(([, race]) => race);
+  const taken = new Set(incomingRaces.map((r) => r.round));
+  const sameRound = (race: Race) =>
+    unmatched.find((r) => r.round === race.round && (r.name === race.name || r.date.slice(0, 10) === race.date.slice(0, 10)));
+  const moves = new Map<number, number>();
+  const removedRaces: Race[] = [];
 
-  const removedRaces = existing.filter(
-    (r) =>
-      !incomingRoundSet.has(r.round) && // yeni API listesinde yok
-      r.status !== "cancelled"           // zaten iptal değil
-  );
+  for (const [key, race] of existingByKey) {
+    const match = incomingByKey.get(key) ?? sameRound(race);
+    let round = match?.round ?? race.round;
+    if (!match) {
+      for (let free = DROPPED_ROUND_BASE; taken.has(round); free++) round = free;
+      taken.add(round);
+      if (race.status !== "cancelled") removedRaces.push({ ...race, round });
+    }
+    if (round !== race.round) moves.set(race.round, round);
+  }
+  await renumberRounds(slug, season, moves);
 
   const kept = removedRaces.map(({ missingSince = now, ...race }): Race =>
     now - missingSince >= CANCEL_AFTER_MISSING_MS

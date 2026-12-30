@@ -6,7 +6,7 @@ import type { Driver } from "@/types/series";
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 
 import {
-  findF1EventUrl,
+  findF1EventUrls,
   parseMScomPitLaps,
   parseMScomTable,
   parseMScomTyreHistory,
@@ -29,7 +29,7 @@ const ROSTER: Driver[] = [
   driver(16, "leclerc", "Charles", "Leclerc", "LEC", "Ferrari"),
 ];
 
-describe("findF1EventUrl", () => {
+describe("findF1EventUrls", () => {
   const slugs = [
     "australian-gp-661639", "austrian-gp-661669", "azerbaijan-gp-661663", "bahrain-gp-in-malaysia",
     "barcelona-catalunya-gp", "belgian-gp-661675", "british-gp-661672", "canadian-gp-661657",
@@ -60,16 +60,16 @@ describe("findF1EventUrl", () => {
     ["United States Grand Prix", "united-states-gp-661690"],
     ["Mexico City Grand Prix", "mexican-gp-661693"],
   ])("maps %s to its results page", (name, slug) => {
-    expect(findF1EventUrl(name, links)).toBe(`https://www.motorsport.com/f1/results/2026/${slug}/`);
+    expect(findF1EventUrls(name, links)).toEqual([`https://www.motorsport.com/f1/results/2026/${slug}/`]);
   });
 
   it("ignores accents and short words in the race name", () => {
     const brazil = { slug: "sao-paulo-gp-661696", url: "https://www.motorsport.com/f1/results/2026/sao-paulo-gp-661696/" };
-    expect(findF1EventUrl("S\u00e3o Paulo Grand Prix", [...links, brazil])).toBe(brazil.url);
+    expect(findF1EventUrls("S\u00e3o Paulo Grand Prix", [...links, brazil])).toEqual([brazil.url]);
   });
 
-  it("returns null when the event is not in the index yet", () => {
-    expect(findF1EventUrl("Las Vegas Grand Prix", links)).toBeNull();
+  it("finds nothing when the event is not in the index yet", () => {
+    expect(findF1EventUrls("Las Vegas Grand Prix", links)).toEqual([]);
   });
 
   // Slugs for the rounds still to come, as motorsport.com named them in 2025.
@@ -82,12 +82,23 @@ describe("findF1EventUrl", () => {
     const upcoming = ["sao-paulo-gp-653219", "las-vegas-gp-653223", "qatar-gp-653227", "abu-dhabi-gp-653231"].map(
       (s) => ({ slug: s, url: `https://www.motorsport.com/f1/results/2025/${s}/` })
     );
-    expect(findF1EventUrl(name, [...links, ...upcoming])).toBe(`https://www.motorsport.com/f1/results/2025/${slug}/`);
+    expect(findF1EventUrls(name, [...links, ...upcoming])).toEqual([`https://www.motorsport.com/f1/results/2025/${slug}/`]);
   });
 
   it("also accepts a brazilian-gp slug for Interlagos", () => {
     const brazil = { slug: "brazilian-gp-661696", url: "https://www.motorsport.com/f1/results/2026/brazilian-gp-661696/" };
-    expect(findF1EventUrl("Brazilian Grand Prix", [...links, brazil])).toBe(brazil.url);
+    expect(findF1EventUrls("Brazilian Grand Prix", [...links, brazil])).toEqual([brazil.url]);
+  });
+
+  it("keeps only the full-name addresses when an event is listed several times", () => {
+    const abuDhabi = ["abu-dhabi-662743", "abu-dhabi-gp-661705", "abu-dhabi-gp-661805", "gp-de-abu-dhabi-664621"].map((slug) => ({ slug, url: slug }));
+    expect(findF1EventUrls("Abu Dhabi Grand Prix", [...links, ...abuDhabi])).toEqual(["abu-dhabi-gp-661705", "abu-dhabi-gp-661805"]);
+  });
+
+  it("does not mix up two races that share a word", () => {
+    const bahrain = { slug: "bahrain-gp-661648", url: "bahrain" };
+    expect(findF1EventUrls("Bahrain Grand Prix", [...links, bahrain])).toEqual(["bahrain"]);
+    expect(findF1EventUrls("Bahrain Grand Prix in Malaysia", [...links, bahrain])).toEqual([links.find((l) => l.slug === "bahrain-gp-in-malaysia")!.url]);
   });
 });
 

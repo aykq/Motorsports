@@ -9,7 +9,7 @@ import { setPendingCookie } from "@/lib/pending-cookie";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 
-const schema = z.object({ email: z.string().email() });
+const schema = z.object({ email: z.string().trim().toLowerCase().email() });
 
 const HOUR_MS = 60 * 60 * 1000;
 

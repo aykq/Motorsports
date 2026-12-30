@@ -121,6 +121,7 @@ export const db = {
     )
   ),
   insert,
+  transaction: async <T>(run: (tx: unknown) => Promise<T>): Promise<T> => run(db),
   delete: (table: PgTable) => ({
     where: (where: SQL) => {
       const run = () => {
