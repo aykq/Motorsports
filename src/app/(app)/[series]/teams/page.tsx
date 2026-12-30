@@ -3,10 +3,9 @@ import { getSeriesConfig } from "@/lib/series-config";
 import { getStandingsSeason } from "@/lib/season";
 import { getSeriesStandingsSpoiler } from "@/lib/viewer";
 import { SpoilerGate } from "@/components/race/SpoilerGate";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { TabIntro } from "@/components/series/TabIntro";
 import { getF1Team } from "@/lib/f1-teams";
 import { TeamLogo } from "@/components/series/TeamLogo";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
@@ -48,16 +47,8 @@ export default async function TeamsPage({ params }: Props) {
   }, {});
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <PageHeader
-        backHref={`/${slug}`}
-        backLabel={config.shortName}
-        eyebrow={config.name}
-        title={t("title")}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("season", { year })}</p>}
-      />
-
-      <SeriesSubNav slug={slug} color={config.color} active="teams" />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-6 space-y-6">
+      <TabIntro title={t("title")} detail={t("season", { year })} />
 
       <SpoilerGate spoilerKey={spoiler}>
       <div className="space-y-3">

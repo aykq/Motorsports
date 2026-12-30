@@ -10,7 +10,8 @@ import { BackButton } from "@/components/layout/BackButton";
 import { DriverPhoto } from "@/components/series/DriverPhoto";
 import { DriverRaceResultsSection } from "./DriverRaceResultsSection";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { nationalityLabel } from "@/lib/nationality";
 import type { Metadata } from "next";
 
 interface Props {
@@ -38,7 +39,7 @@ export default async function DriverDetailPage({ params }: Props) {
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
 
-  const t = await getTranslations("driversPage");
+  const [t, locale] = await Promise.all([getTranslations("driversPage"), getLocale()]);
   const year = await getStandingsSeason(slug);
   const subSeries = config.subSeries ?? [];
   const [{ drivers: mainDrivers }, subDriverResults, { standings: driverStandings }, races] =
@@ -149,7 +150,7 @@ export default async function DriverDetailPage({ params }: Props) {
               {driver.number && (
                 <span className="font-mono text-sm text-muted-foreground font-bold">#{driver.number}</span>
               )}
-              <span className="text-sm text-muted-foreground">{driver.nationality}</span>
+              <span className="text-sm text-muted-foreground">{nationalityLabel(driver.nationality, locale)}</span>
             </div>
             {driver.team && (
               driver.teamId ? (

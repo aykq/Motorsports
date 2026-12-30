@@ -2,10 +2,11 @@ import { getCachedSchedule } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
 import { CalendarSubscribe } from "@/components/race/CalendarSubscribe";
 import { RaceTimeline } from "@/components/race/RaceTimeline";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
+import { TabIntro } from "@/components/series/TabIntro";
 import { SeasonPicker } from "@/components/series/SeasonPicker";
 import { getScheduleSeason, parseSeason, seasonsUpTo } from "@/lib/season";
+import { sessionSpoilerKey } from "@/lib/spoilers";
+import { getSpoilerFilter } from "@/lib/viewer";
 import { notFound } from "next/navigation";
 import { getTranslations, getLocale } from "next-intl/server";
 import type { Metadata } from "next";
@@ -29,8 +30,9 @@ export default async function SchedulePage({ params, searchParams }: Props) {
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
 
-  const [t, raceStatusT, locale] = await Promise.all([
+  const [t, tRace, raceStatusT, locale] = await Promise.all([
     getTranslations("schedulePage"),
+    getTranslations("racePage"),
     getTranslations("raceStatus"),
     getLocale(),
   ]);
@@ -58,25 +60,20 @@ export default async function SchedulePage({ params, searchParams }: Props) {
     });
   });
 
+  const hidden = await getSpoilerFilter();
+
   const statusLabels = {
     upcoming: raceStatusT("upcoming"),
     live: raceStatusT("live"),
     completed: raceStatusT("completed"),
     cancelled: raceStatusT("cancelled"),
     next: t("nextRace"),
+    winner: t("winner"),
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-8">
-      <PageHeader
-        backHref={`/${slug}`}
-        backLabel={config.shortName}
-        eyebrow={config.name}
-        title={t("title")}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("season", { year, count: races.length })}</p>}
-      />
-
-      <SeriesSubNav slug={slug} color={config.color} active="schedule" />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-6 space-y-6">
+      <TabIntro title={t("title")} detail={t("season", { year, count: races.length })} />
 
       <SeasonPicker basePath={`/${slug}/schedule`} seasons={seasonsUpTo(slug, latestSeason)} active={year} color={config.color} />
 
@@ -92,6 +89,8 @@ export default async function SchedulePage({ params, searchParams }: Props) {
           locale={locale}
           nowLabel={raceStatusT("completed")}
           statusLabels={statusLabels}
+          roundLabel={(round) => tRace("round", { round })}
+          isHidden={(race) => slug === "f1" && !!hidden(sessionSpoilerKey(race, year, "race"))}
         />
       ) : (
         <div className="text-center py-16 text-muted-foreground">

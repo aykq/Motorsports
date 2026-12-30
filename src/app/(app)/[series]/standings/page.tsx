@@ -5,18 +5,18 @@ import { getSpoilerFilter } from "@/lib/viewer";
 import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { SeasonSummaryCard } from "@/components/series/SeasonSummaryCard";
 import { getSeriesConfig } from "@/lib/series-config";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
+import { TabIntro } from "@/components/series/TabIntro";
 import { SeasonPicker } from "@/components/series/SeasonPicker";
 import { getStandingsSeason, parseSeason, seasonsUpTo } from "@/lib/season";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
+import { nationalityLabel } from "@/lib/nationality";
 import { getF1DriverImage } from "@/lib/adapters/f1/driver-images";
 import { TeamLogo } from "@/components/series/TeamLogo";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 
 interface Props {
@@ -52,7 +52,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
 
-  const t = await getTranslations("standingsPage");
+  const [t, locale] = await Promise.all([getTranslations("standingsPage"), getLocale()]);
   const subSeries = config.subSeries ?? [];
   const validCats = [slug, ...subSeries];
   const activeCat = validCats.includes(cat ?? "") ? (cat ?? slug) : slug;
@@ -69,16 +69,8 @@ export default async function StandingsPage({ params, searchParams }: Props) {
   const spoiler = activeCat === "f1" ? hidden(latestSpoilerKey(races, year, POINTS_SESSIONS)) : null;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <PageHeader
-        backHref={`/${slug}`}
-        backLabel={config.shortName}
-        eyebrow={config.name}
-        title={t("title")}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("season", { year })}</p>}
-      />
-
-      <SeriesSubNav slug={slug} color={config.color} active="standings" />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-6 space-y-6">
+      <TabIntro title={t("title")} detail={t("season", { year })} />
 
       <SeasonPicker basePath={`/${slug}/standings`} seasons={seasonsUpTo(slug, latestSeason)} active={year} color={config.color} />
 
@@ -110,7 +102,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
             { label: t("teamChampion"), value: teamStandings[0]?.team?.name },
             ...([["mostWins", summary.wins], ["mostPodiums", summary.podiums], ["mostFastestLaps", summary.fastestLaps]] as const).map(([key, top]) => ({
               label: t(key),
-              value: top && `${top.names.join(", ")} · ${top.count}`,
+              value: top && `${top.names.join(", ")}\u00a0·\u00a0${top.count}`,
             })),
             { label: t("differentWinners"), value: t("winnersOfRaces", { winners: summary.winners, races: summary.races }) },
           ]}
@@ -127,7 +119,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
           {driverStandings.length === 0 ? (
             <p className="text-center py-8 text-sm text-muted-foreground">{t("noData")}</p>
           ) : (
-            driverStandings.map((s, i) => {
+            driverStandings.map((s) => {
               const f1Team = getF1Team(s.driver?.teamId) ?? getF1TeamByName(s.driver?.team);
               const teamColor = f1Team?.color ?? config.color;
               const driverImage = slug === "f1"
@@ -138,8 +130,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
                   key={s.position}
                   href={s.driver ? `/${slug}/drivers/${s.driver.id}` : "#"}
                   data-driver={s.driver?.id}
-                  className="flex items-center gap-3 px-3 py-2 rounded-lg bg-card border border-border overflow-hidden relative hover:bg-accent/50 transition-colors animate-in fade-in slide-in-from-bottom-1 duration-300"
-                  style={{ animationDelay: `${Math.min(i * 35, 280)}ms` }}
+                  className="flex items-center gap-3 px-3 py-2 rounded-lg bg-card border border-border overflow-hidden relative hover:bg-accent/50 transition-colors"
                 >
                   <div
                     className="absolute left-0 top-0 bottom-0 w-0.5"
@@ -195,15 +186,14 @@ export default async function StandingsPage({ params, searchParams }: Props) {
           {teamStandings.length === 0 ? (
             <p className="text-center py-8 text-sm text-muted-foreground">{t("noData")}</p>
           ) : (
-            teamStandings.map((s, i) => {
+            teamStandings.map((s) => {
               const team = getF1Team(s.team?.id) ?? getF1TeamByName(s.team?.name);
               const teamColor = team?.color ?? config.color;
               return (
                 <Link
                   key={s.position}
                   href={s.team?.id ? `/${activeCat}/teams/${s.team.id}` : "#"}
-                  className="flex items-center gap-3 px-3 py-3 rounded-lg bg-card border border-border relative overflow-hidden hover:bg-accent/50 transition-colors animate-in fade-in slide-in-from-bottom-1 duration-300"
-                  style={{ animationDelay: `${Math.min(i * 35, 280)}ms` }}
+                  className="flex items-center gap-3 px-3 py-3 rounded-lg bg-card border border-border relative overflow-hidden hover:bg-accent/50 transition-colors"
                 >
                   <div
                     className="absolute left-0 top-0 bottom-0 w-0.5"
@@ -226,7 +216,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-sm">{team?.fullName ?? s.team?.name}</p>
                     {s.team?.nationality && (
-                      <p className="text-xs text-muted-foreground">{s.team.nationality}</p>
+                      <p className="text-xs text-muted-foreground">{nationalityLabel(s.team.nationality, locale)}</p>
                     )}
                   </div>
                   <div className="text-right shrink-0">

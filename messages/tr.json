@@ -31,9 +31,9 @@
     "newsFallbackTitle": "Haber",
     "contentUnavailable": "İçerik yüklenemedi.",
     "timeJustNow": "şimdi",
-    "timeMinutes": "{m}dk",
-    "timeHours": "{h}s",
-    "timeDays": "{d}g",
+    "timeMinutes": "{m} dk",
+    "timeHours": "{h} sa",
+    "timeDays": "{d} gün",
     "newArticles": "{count} yeni haber"
   },
   "newsSync": {
@@ -148,7 +148,7 @@
     "loading": "Çıkış yapılıyor..."
   },
   "seriesPage": {
-    "nextRound": "Sonraki Tur",
+    "nextRound": "Sonraki Yarış",
     "viewDetails": "Detaylar",
     "overview": "Genel Bakış",
     "schedule": "Takvim",
@@ -161,7 +161,15 @@
     "latestNews": "Son Haberler",
     "colPos": "Sıra",
     "colName": "Ad",
-    "colPoints": "Puan"
+    "colPoints": "Puan",
+    "tabsShort": {
+      "overview": "Genel",
+      "schedule": "Takvim",
+      "standings": "Puanlar",
+      "drivers": "Pilotlar",
+      "teams": "Takımlar",
+      "circuits": "Pistler"
+    }
   },
   "schedulePage": {
     "title": "Takvim",
@@ -170,7 +178,8 @@
     "completed": "Tamamlanan ({count})",
     "noData": "Henüz takvim verisi yok.",
     "now": "Şimdi",
-    "nextRace": "Sıradaki"
+    "nextRace": "Sıradaki",
+    "winner": "Kazanan"
   },
   "calendarSubscribe": {
     "title": "Takvime ekle",
@@ -191,7 +200,7 @@
     "winnersOfRaces": "{races} yarışta {winners} pilot",
     "title": "Puan Tablosu",
     "season": "{year} Sezonu",
-    "drivers": "Sürücüler",
+    "drivers": "Pilotlar",
     "teams": "Takımlar",
     "noData": "Henüz puan verisi yok.",
     "wins": "{count} galibiyet",
@@ -219,7 +228,7 @@
     "wins": "Galibiyet",
     "pilots": "Pilotlar",
     "raceResults": "Yarış Sonuçları",
-    "round": "Tur {round}"
+    "round": "Yarış {round}"
   },
   "circuitsPage": {
     "title": "Pistler",
@@ -365,7 +374,7 @@
     "syncCategorySchedule": "Takvim/Sonuçlar",
     "syncCategoryDriverStandings": "Sürücü Puan Durumu",
     "syncCategoryTeamStandings": "Takım Puan Durumu",
-    "syncCategoryDrivers": "Sürücüler",
+    "syncCategoryDrivers": "Pilotlar",
     "syncCategoryCircuits": "Pistler",
     "raceDetailCache": "Yarış detayını yeniden çek",
     "selectSeries": "Seri seç",

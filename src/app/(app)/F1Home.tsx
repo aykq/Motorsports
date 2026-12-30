@@ -11,10 +11,9 @@ import { HomeRaceCard } from "@/components/calendar/HomeRaceCard";
 import { SeriesHubWidgets } from "@/components/calendar/SeriesHubWidgets";
 import { NotificationInvite } from "@/components/home/NotificationInvite";
 import { NewsStrip } from "@/components/news/NewsStrip";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { TabIntro } from "@/components/series/TabIntro";
 import { RaceTimeline } from "@/components/race/RaceTimeline";
 import { SpoilerGate } from "@/components/race/SpoilerGate";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { StandingsRow } from "@/components/series/StandingsTable";
@@ -57,19 +56,14 @@ export async function F1Home() {
     points: s.points,
   }));
 
-  const [hidden, tSpoiler] = await Promise.all([getSpoilerFilter(), getTranslations("spoiler")]);
+  const [hidden, tSpoiler, tCircuits] = await Promise.all([getSpoilerFilter(), getTranslations("spoiler"), getTranslations("circuitsPage")]);
   const newsSpoiler = hidden(latestSpoilerKey(races, season, RESULT_SESSIONS));
 
   const { circuitPhotoUrl, circuitCoords } = getCircuitPresentation(SLUG, nextRace);
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-6">
-      <PageHeader
-        title={config.name}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{tCalendar("season", { year: season })}</p>}
-      />
-
-      <SeriesSubNav slug={SLUG} color={config.color} active="overview" />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-24 space-y-6">
+      <TabIntro title={tCalendar("season", { year: season })} />
 
       <SeriesHubWidgets
         slug={SLUG}
@@ -125,7 +119,10 @@ export async function F1Home() {
               completed: tStatus("completed"),
               cancelled: tStatus("cancelled"),
               next: tCalendar("nextRace"),
+              winner: tCircuits("winner"),
             }}
+            roundLabel={(round) => tCircuits("raceNumber", { round })}
+            isHidden={(race) => !!hidden(sessionSpoilerKey(race, season, "race"))}
           />
         </section>
       )}
