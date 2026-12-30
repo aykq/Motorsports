@@ -241,7 +241,7 @@ export function RaceResultsSection({
                   key={result.position}
                   data-driver={result.driverId}
                   className={cn(
-                    "grid grid-cols-[2rem_1rem_1fr_2.5rem_6rem] text-xs px-3 py-2.5 hover:bg-accent/30 transition-colors gap-2 animate-in fade-in slide-in-from-left-1 duration-300",
+                    "grid grid-cols-[2rem_1rem_1fr_2.5rem_6rem] text-xs px-3 py-2.5 hover:bg-accent/30 transition-colors gap-2",
                     "border-l-4",
                     result.position === 1 && "border-l-yellow-500/50",
                     result.position === 2 && "border-l-zinc-400/40",
@@ -250,7 +250,6 @@ export function RaceResultsSection({
                     result.fastestLap && "bg-purple-500/[0.04]",
                     isOut && "opacity-50",
                   )}
-                  style={{ animationDelay: `${index * 25}ms` }}
                 >
                   <PositionBadge position={result.position} />
                   <div className="self-center">

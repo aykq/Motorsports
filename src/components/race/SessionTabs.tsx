@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { GlidePill } from "@/components/motion/GlidePill";
+import { enter } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { PracticeSection, type PracticeLabels } from "@/components/race/PracticeSection";
@@ -67,6 +69,15 @@ export function SessionTabs({
   spoilerKeys,
 }: Props) {
   const [active, setActive] = useState<TabType>(defaultTab);
+  const content = useRef<HTMLDivElement>(null);
+  const activeIndex = tabs.findIndex((t) => t.type === active);
+  const shownIndex = useRef(activeIndex);
+
+  useLayoutEffect(() => {
+    if (shownIndex.current === activeIndex) return;
+    enter(content.current, activeIndex > shownIndex.current ? 1 : -1);
+    shownIndex.current = activeIndex;
+  }, [activeIndex]);
 
   if (!tabs.length) return null;
 
@@ -84,20 +95,20 @@ export function SessionTabs({
     <div className="space-y-4">
       {/* Segmented tab bar */}
       <div className="overflow-x-auto -mx-4 px-4 [scrollbar-width:thin] [scrollbar-color:theme(colors.border)_transparent]">
-        <div className="inline-flex items-center gap-0.5 bg-muted/70 p-1 rounded-xl min-w-max">
+        <div className="isolate inline-flex items-center gap-0.5 bg-muted/70 p-1 rounded-xl min-w-max">
           {tabs.map((tab) => (
             <button
               key={tab.type}
               onClick={() => setActive(tab.type)}
               className={cn(
-                "relative font-display uppercase px-3.5 py-1.5 rounded-lg text-[11px] font-bold tracking-widest whitespace-nowrap transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative font-display uppercase px-3.5 py-1.5 rounded-lg text-[11px] font-bold tracking-widest whitespace-nowrap transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active === tab.type
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground/80"
               )}
             >
               {active === tab.type && (
-                <span className="absolute inset-0 rounded-lg bg-background shadow-sm animate-in zoom-in-95 duration-150" />
+                <GlidePill group="session-tabs" className="rounded-lg bg-background shadow-sm" />
               )}
               <span className="relative">{tab.shortLabel}</span>
             </button>
@@ -106,7 +117,7 @@ export function SessionTabs({
       </div>
 
       {/* Content */}
-      <div key={active} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div key={active} ref={content}>
         <SpoilerGate spoilerKey={spoilerKeys[active] ?? null}>
         {isPractice && (
           <PracticeSection

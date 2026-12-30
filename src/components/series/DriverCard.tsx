@@ -8,13 +8,12 @@ export interface DriverCardProps {
   driver: Driver;
   seriesSlug: string;
   color: string;
-  index: number;
   priority?: boolean;
   points?: number;
   pointsAbbr?: string;
 }
 
-export function DriverCard({ driver, seriesSlug, color, index, priority, points, pointsAbbr }: DriverCardProps) {
+export function DriverCard({ driver, seriesSlug, color, priority, points, pointsAbbr }: DriverCardProps) {
   const config = getSeriesConfig(seriesSlug);
   const f1Team = seriesSlug === "f1" ? getF1Team(driver.teamId) : undefined;
   const teamColor = f1Team?.color ?? color;
@@ -24,8 +23,7 @@ export function DriverCard({ driver, seriesSlug, color, index, priority, points,
   return (
     <Link
       href={`/${seriesSlug}/drivers/${driver.id}`}
-      className="shrink-0 w-36 bg-card rounded-lg border border-border overflow-hidden flex flex-col relative hover:border-white/20 transition-colors animate-in fade-in slide-in-from-bottom-2 duration-300"
-      style={{ animationDelay: `${Math.min(index * 50, 300)}ms` }}
+      className="shrink-0 w-36 bg-card rounded-lg border border-border overflow-hidden flex flex-col relative hover:border-white/20 transition-colors"
     >
       <div className="h-28 relative overflow-hidden" style={{ backgroundColor: `${teamColor}18` }}>
         {driver.image ? (

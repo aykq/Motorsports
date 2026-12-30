@@ -141,10 +141,8 @@ function ClassResultGroup({
               href={teamHref}
               className={cn(
                 "flex items-center gap-2.5 px-3 py-2.5 hover:bg-accent/40 transition-colors cursor-pointer",
-                "animate-in fade-in slide-in-from-bottom-1 duration-200",
                 isDNF && "opacity-60"
               )}
-              style={{ animationDelay: `${i * 30}ms`, animationFillMode: "both" }}
             >
               <PositionBadge pos={result.position} />
               <CarNumber num={result.driverNumber} />

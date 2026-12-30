@@ -2,8 +2,9 @@
 
 import { useTheme } from "next-themes";
 import { Moon, Sun, Monitor } from "lucide-react";
+import { GlidePill } from "@/components/motion/GlidePill";
 import { cn } from "@/lib/utils";
-import { useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore } from "react";
 
 function subscribeNoop() {
   return () => {};
@@ -17,6 +18,7 @@ const THEMES = [
 
 export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
+  const group = useId();
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   if (!mounted) return null;
@@ -31,19 +33,20 @@ export function ThemeToggle({ className }: { className?: string }) {
   }
 
   return (
-    <div className={cn("flex items-center gap-0.5 rounded-lg border border-border p-0.5", className)}>
+    <div className={cn("isolate flex items-center gap-0.5 rounded-lg border border-border p-0.5", className)}>
       {THEMES.map(({ value, icon: Icon }) => (
         <button
           key={value}
           onClick={() => handleChange(value)}
           className={cn(
-            "p-1.5 rounded-md transition-colors",
+            "relative p-1.5 rounded-md transition-colors",
             theme === value
-              ? "bg-foreground/10 text-foreground"
+              ? "text-foreground"
               : "text-muted-foreground hover:text-foreground"
           )}
           aria-label={value}
         >
+          {theme === value && <GlidePill group={group} className="rounded-md bg-foreground/10" />}
           <Icon className="w-3.5 h-3.5" />
         </button>
       ))}

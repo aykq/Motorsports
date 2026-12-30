@@ -30,7 +30,6 @@ export function TopDriversStrip({ entries, slug, color, title, viewAllLabel, vie
             driver={driver}
             seriesSlug={slug}
             color={color}
-            index={i}
             priority={i < 4}
             points={points}
             pointsAbbr={pointsAbbr}

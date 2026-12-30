@@ -1,16 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-const link = vi.hoisted(() => ({ pending: "" }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("next/link", async () => {
-  const { createContext, useContext } = await import("react");
-  const Href = createContext("");
-  return {
-    default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <Href value={href}><a href={href} {...rest}>{children}</a></Href>,
-    useLinkStatus: () => ({ pending: useContext(Href) === link.pending }),
-  };
-});
+vi.mock("next/link", () => ({ default: ({ children, ...rest }: React.ComponentProps<"a">) => <a {...rest}>{children}</a> }));
 
 import { SeriesTabs } from "./SeriesTabs";
 import { getSeriesConfig } from "@/lib/series-config";
@@ -24,10 +16,9 @@ it("links the overview to the home page and marks the open tab", () => {
   expect(document.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/f1/drivers");
 });
 
-it("highlights the pressed tab before its page arrives", () => {
-  link.pending = "/f1/teams";
-  render(<SeriesTabs config={getSeriesConfig("f1")!} active="drivers" showNonF1Series={false} />);
+it("highlights only the open tab", () => {
+  const { rerender } = render(<SeriesTabs config={getSeriesConfig("f1")!} active="drivers" showNonF1Series={false} />);
+  rerender(<SeriesTabs config={getSeriesConfig("f1")!} active="teams" showNonF1Series={false} />);
 
-  expect(document.querySelector('a[href="/f1/teams"] [data-tab-pending]')?.className).toContain("font-semibold");
-  expect(document.querySelectorAll("[data-tab-pending]")).toHaveLength(1);
+  expect([...document.querySelectorAll("[data-glide-pill]")].map((el) => el.parentElement?.getAttribute("href"))).toEqual(["/f1/teams"]);
 });

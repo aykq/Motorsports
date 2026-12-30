@@ -111,7 +111,6 @@ export default async function SeriesPage({ params }: Props) {
                   driver={driver}
                   seriesSlug={slug}
                   color={config.color}
-                  index={i}
                   priority={i < 4}
                 />
               ))}

@@ -395,7 +395,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
             const shortName = (r: typeof r1) => r.driverCode ?? r.driverName.split(" ").pop()!;
             return (
               <SpoilerGate spoilerKey={spoilerKeys.race ?? null}>
-              <div className="flex items-end gap-2 pt-1 animate-in fade-in slide-in-from-bottom-2 duration-500">
+              <div className="flex items-end gap-2 pt-1">
                 <div className="flex flex-col items-center gap-0.5 flex-1 opacity-80">
                   <span className="font-mono text-[9px] text-[var(--pos-silver)] tracking-widest">P2</span>
                   <div className="w-full rounded-lg border border-border/50 bg-background/20 backdrop-blur-sm px-3 py-1.5 text-center">
