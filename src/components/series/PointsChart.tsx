@@ -25,10 +25,10 @@ export function spreadLabels(ys: number[], height = HEIGHT, gap = LABEL_GAP): nu
   return out;
 }
 
-function LineKey({ line }: { line: PointsLine }) {
+function LineKey({ line, width = 16 }: { line: PointsLine; width?: number }) {
   return (
-    <svg width="16" height="4" className="shrink-0" aria-hidden>
-      <line x1="0" x2="16" y1="2" y2="2" stroke={line.color} strokeWidth="2.5" strokeDasharray={dashOf(line)} />
+    <svg width={width} height="4" className="shrink-0" aria-hidden>
+      <line x1="0" x2={width} y1="2" y2="2" stroke={line.color} strokeWidth="2.5" strokeDasharray={dashOf(line)} />
     </svg>
   );
 }
@@ -48,8 +48,7 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
   const y = (points: number) => HEIGHT - (points / top) * HEIGHT;
   const path = (line: PointsLine) =>
     line.points.reduce((d, p, i) => (p === null ? d : `${d}${d ? "L" : "M"}${x(i)} ${y(p)}`), "");
-  const endYs = shown.map((l) => y(l.points[last] ?? 0));
-  const labelYs = spreadLabels(endYs);
+  const labelYs = spreadLabels(shown.map((l) => y(l.points[last] ?? 0)));
   const xTicks = rounds.flatMap(({ round }, i) =>
     i === last || i === 0 || (round % 5 === 0 && last - i > 1) ? [{ round, i }] : []
   );
@@ -89,13 +88,11 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
 
       <div className="flex pt-2">
         <div className="relative w-10 shrink-0" style={{ height: HEIGHT }} aria-hidden>
-          <svg width="12" height={HEIGHT} className="absolute right-0 top-0 overflow-visible">
-            {read.map(({ line, points }, k) => (
-              <line key={line.id} x1="1" x2="12" y1={readYs[k]} y2={y(points)} stroke={line.color} strokeWidth="1.5" />
-            ))}
-          </svg>
           {read.map(({ line, points }, k) => (
-            <span key={line.id} data-reading className="absolute right-3.5 -translate-y-1/2 font-mono text-[10px] font-semibold leading-none tabular-nums" style={{ top: readYs[k] }}>{points}</span>
+            <span key={line.id} className="absolute right-1.5 -translate-y-1/2 flex items-center gap-1 font-mono text-[10px] font-semibold leading-none" style={{ top: readYs[k] }}>
+              <span data-reading>{points}</span>
+              <LineKey line={line} width={9} />
+            </span>
           ))}
           {active === null && Array.from({ length: top / step + 1 }, (_, k) => k * step).map((v) => (
             <span key={v} className="absolute right-2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground" style={{ top: y(v) }}>{v}</span>
@@ -160,13 +157,11 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
         </div>
 
         <div className="relative w-12 shrink-0" style={{ height: HEIGHT }} aria-hidden>
-          <svg width="14" height={HEIGHT} className="absolute left-1.5 top-0 overflow-visible">
-            {shown.map((l, k) => (
-              <line key={l.id} x1="0" x2="12" y1={endYs[k]} y2={labelYs[k]} stroke={l.color} strokeWidth="1" />
-            ))}
-          </svg>
           {shown.map((l, k) => (
-            <span key={l.id} className="absolute left-[22px] -translate-y-1/2 font-mono text-[10px] font-semibold leading-none" style={{ top: labelYs[k] }}>{l.code}</span>
+            <span key={l.id} className="absolute left-2 -translate-y-1/2 flex items-center gap-1 font-mono text-[10px] font-semibold leading-none" style={{ top: labelYs[k] }}>
+              <LineKey line={l} width={9} />
+              {l.code}
+            </span>
           ))}
         </div>
       </div>

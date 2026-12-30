@@ -25,6 +25,13 @@ export function directionBetween(from: string, to: string): Direction {
   return i < 0 ? 0 : b[i] > a[i] ? 1 : -1;
 }
 
+const yearIn = (search: string) => Number(new URLSearchParams(search).get("year") ?? Infinity);
+
+/** Seasons are listed newest first, so an older one lies to the right. No year means the latest. */
+export function directionBetweenSeasons(from: string, to: string): Direction {
+  return yearIn(to) < yearIn(from) ? 1 : yearIn(to) > yearIn(from) ? -1 : 0;
+}
+
 export function canAnimate(el: Element | null): el is HTMLElement {
   return el instanceof HTMLElement && typeof el.animate === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -45,9 +52,13 @@ function blocksOf(root: HTMLElement): HTMLElement[] {
   return onScreen.length ? onScreen : [root];
 }
 
-export function enter(root: HTMLElement | null, direction: Direction) {
+/** The sections that follow a menu which itself stays in place. */
+const blocksAfter = (root: HTMLElement, menu: Element) =>
+  blocksOf(root).filter((el) => menu.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+export function enter(root: HTMLElement | null, direction: Direction, menu?: Element | null) {
   if (!canAnimate(root)) return;
-  blocksOf(root).forEach((el, i) => {
+  (menu ? blocksAfter(root, menu) : blocksOf(root)).forEach((el, i) => {
     el.animate([{ opacity: 0, transform: offset(direction, SHIFT) }, { transform: "none" }], {
       duration: ENTER_MS,
       delay: Math.min(i, MAX_BLOCKS) * STAGGER_MS,
@@ -57,11 +68,13 @@ export function enter(root: HTMLElement | null, direction: Direction) {
   });
 }
 
-export function leave(root: HTMLElement | null, direction: Direction): Animation | null {
-  if (!canAnimate(root)) return null;
-  return root.animate([{}, { opacity: 0.35, transform: offset(direction ? (-direction as Direction) : 0, 12) }], {
-    duration: 160,
-    easing: "ease-out",
-    fill: "forwards",
-  });
+export function leave(root: HTMLElement | null, direction: Direction, menu?: Element | null): Animation[] {
+  if (!canAnimate(root)) return [];
+  return (menu ? blocksAfter(root, menu) : [root]).map((el) =>
+    el.animate([{}, { opacity: 0.35, transform: offset(direction ? (-direction as Direction) : 0, 12) }], {
+      duration: 160,
+      easing: "ease-out",
+      fill: "forwards",
+    })
+  );
 }

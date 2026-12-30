@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { directionBetween, enter } from "./motion";
+import { directionBetween, directionBetweenSeasons, enter, leave } from "./motion";
 
 describe("directionBetween", () => {
   it("moves forward to tabs on the right and into detail pages, and back again", () => {
@@ -11,6 +11,28 @@ describe("directionBetween", () => {
     expect(directionBetween("/news/abc", "/news")).toBe(-1);
     expect(directionBetween("/f1/races/3", "/f1/races/4")).toBe(0);
   });
+});
+
+it("treats an older season as further right, and no year as the latest", () => {
+  expect(directionBetweenSeasons("?year=2026", "?year=2024")).toBe(1);
+  expect(directionBetweenSeasons("?year=2024", "?year=2025")).toBe(-1);
+  expect(directionBetweenSeasons("", "?year=2025")).toBe(1);
+  expect(directionBetweenSeasons("?year=2025", "?year=2025")).toBe(0);
+});
+
+it("moves only the sections below the season picker", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const root = document.createElement("div");
+  root.innerHTML = "<div><h2></h2><nav></nav><ul></ul><p></p></div>";
+  const moved: string[] = [];
+  [root, ...root.querySelectorAll<HTMLElement>("*")].forEach((el) => {
+    el.getBoundingClientRect = () => ({ top: 0, bottom: 10, height: 10 }) as DOMRect;
+    el.animate = () => { moved.push(el.tagName); return {} as Animation; };
+  });
+  leave(root, 1, root.querySelector("nav"));
+  enter(root, 1, root.querySelector("nav"));
+  expect(moved).toEqual(["UL", "P", "UL", "P"]);
+  vi.unstubAllGlobals();
 });
 
 describe("enter", () => {

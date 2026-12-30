@@ -28,7 +28,7 @@ function TabLabel({ tab, active }: { tab: SeriesTabKey; active: boolean }) {
         active ? "text-[var(--tab)]" : "text-muted-foreground hover:text-foreground"
       }`}
     >
-      <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+      <Icon className="shrink-0 w-4 h-4 sm:w-3.5 sm:h-3.5 md:hidden lg:block" />
       <span className="sm:hidden">{t(`tabsShort.${tab}`)}</span>
       <span className="hidden sm:inline">{t(tab)}</span>
     </span>
@@ -49,7 +49,7 @@ export function SeriesTabs({ config, active, showNonF1Series }: { config: Series
             key={tab}
             href={tab === "overview" ? seriesHome(config.slug, showNonF1Series) : `/${config.slug}/${tab}`}
             aria-current={tab === active ? "page" : undefined}
-            className="relative min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative min-w-0 sm:flex-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {tab === active && <GlidePill group="series-tabs" className="rounded-lg bg-[color-mix(in_oklch,var(--tab)_16%,transparent)]" />}
             <TabLabel tab={tab} active={tab === active} />
