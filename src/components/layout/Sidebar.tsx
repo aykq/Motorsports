@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { CalendarDays, Grid2X2, Heart, House, Newspaper, Settings, Users } from "lucide-react";
+import { GlidePill } from "@/components/motion/GlidePill";
+import { useTargetPathname } from "@/lib/navigation-target";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useTranslations } from "next-intl";
@@ -20,7 +21,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ user, isAdmin, showNonF1Series }: SidebarProps) {
-  const pathname = usePathname();
+  const pathname = useTargetPathname();
   const t = useTranslations("nav");
   const tAccount = useTranslations("settings.account");
 
@@ -45,7 +46,7 @@ export function Sidebar({ user, isAdmin, showNonF1Series }: SidebarProps) {
         <span className="font-display font-bold text-[22px] tracking-tight leading-tight">Hub</span>
       </Link>
 
-      <nav className="flex-1 space-y-0.5">
+      <nav className="isolate flex-1 space-y-0.5">
         {items.map(({ href, label, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" || (!showNonF1Series && /^\/f1(\/|$)/.test(pathname)) : pathname.startsWith(href);
           return (
@@ -55,11 +56,15 @@ export function Sidebar({ user, isAdmin, showNonF1Series }: SidebarProps) {
               className={cn(
                 "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 active
-                  ? "text-[var(--series)] bg-[color-mix(in_oklch,var(--series)_13%,transparent)]"
+                  ? "text-[var(--series)]"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent"
               )}
             >
-              {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--series)]" />}
+              {active && (
+                <GlidePill group="sidebar" className="rounded-xl bg-[color-mix(in_oklch,var(--series)_13%,transparent)]">
+                  <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--series)]" />
+                </GlidePill>
+              )}
               <Icon className="w-[18px] h-[18px] shrink-0" />
               {label}
             </Link>

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { CalendarDays, Grid2X2, Heart, House, Newspaper, Settings, Users } from "lucide-react";
+import { GlidePill } from "@/components/motion/GlidePill";
+import { useTargetPathname } from "@/lib/navigation-target";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 
@@ -12,7 +13,7 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ isAdmin, showNonF1Series }: BottomNavProps) {
-  const pathname = usePathname();
+  const pathname = useTargetPathname();
   const t = useTranslations("nav");
 
   const NAV_ITEMS = [
@@ -31,7 +32,7 @@ export function BottomNav({ isAdmin, showNonF1Series }: BottomNavProps) {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 md:hidden">
-      <div className="flex items-stretch justify-around h-[60px] px-1">
+      <div className="isolate flex items-stretch justify-around h-[60px] px-1">
         {items.map(({ href, label, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" || (!showNonF1Series && /^\/f1(\/|$)/.test(pathname)) : pathname.startsWith(href);
           return (
@@ -43,9 +44,13 @@ export function BottomNav({ isAdmin, showNonF1Series }: BottomNavProps) {
                 active ? "text-[var(--series)]" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {active && <span className="absolute top-0 h-[3px] w-7 rounded-full bg-[var(--series)]" />}
+              {active && (
+                <GlidePill group="bottom-nav">
+                  <span className="absolute top-0 left-1/2 -ml-3.5 h-[3px] w-7 rounded-full bg-[var(--series)]" />
+                </GlidePill>
+              )}
               <Icon className="w-[19px] h-[19px]" />
-              <span className={cn(active && "font-semibold")}>{label}</span>
+              <span>{label}</span>
             </Link>
           );
         })}

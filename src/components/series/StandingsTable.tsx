@@ -32,11 +32,10 @@ export function StandingsTable({ color, rows, posLabel = "Pos", nameLabel = "Nam
             href={s.href}
             data-driver={s.driverId}
             className={cn(
-              "flex items-center px-4 py-3 hover:bg-white/5 transition-colors animate-in fade-in duration-300",
+              "flex items-center px-4 py-3 hover:bg-white/5 transition-colors",
               i < rows.length - 1 ? "border-b border-border" : ""
             )}
             style={{
-              animationDelay: `${i * 60}ms`,
               backgroundColor: s.position === 1 ? `color-mix(in oklch, ${color} 8%, transparent)` : undefined,
             }}
           >
