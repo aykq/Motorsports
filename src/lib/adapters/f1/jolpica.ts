@@ -114,7 +114,7 @@ const AllResultsResponseSchema = z.object({
 });
 
 const DriverStandingSchema = z.object({
-  position: z.string(),
+  position: z.string().optional(),
   points: z.string(),
   wins: z.string(),
   Driver: DriverInfoSchema,
@@ -122,11 +122,14 @@ const DriverStandingSchema = z.object({
 });
 
 const ConstructorStandingSchema = z.object({
-  position: z.string(),
+  position: z.string().optional(),
   points: z.string(),
   wins: z.string(),
   Constructor: ConstructorInfoSchema,
 });
+
+// Jolpica sends no position for a driver who was not classified in any race yet; those rows come last.
+const standingPosition = (position: string | undefined, index: number) => (position ? parseInt(position) : index + 1);
 
 const StandingsResponseSchema = z.object({
   MRData: z.object({
@@ -508,8 +511,8 @@ export async function jolpicaFetchDriverStandings(season: number): Promise<Stand
   );
   const list = data.MRData.StandingsTable.StandingsLists[0];
   if (!list?.DriverStandings) return [];
-  return list.DriverStandings.map((s) => ({
-    position: parseInt(s.position),
+  return list.DriverStandings.map((s, i) => ({
+    position: standingPosition(s.position, i),
     points: parseFloat(s.points),
     wins: parseInt(s.wins),
     driver: {
@@ -533,8 +536,8 @@ export async function jolpicaFetchRoundDriverStandings(season: number, round: nu
     );
     const list = data.MRData.StandingsTable.StandingsLists[0];
     if (!list?.DriverStandings) return [];
-    return list.DriverStandings.map((s) => ({
-      position: parseInt(s.position),
+    return list.DriverStandings.map((s, i) => ({
+      position: standingPosition(s.position, i),
       points: parseFloat(s.points),
       wins: parseInt(s.wins),
       driver: {
@@ -561,8 +564,8 @@ export async function jolpicaFetchRoundTeamStandings(season: number, round: numb
     );
     const list = data.MRData.StandingsTable.StandingsLists[0];
     if (!list?.ConstructorStandings) return [];
-    return list.ConstructorStandings.map((s) => ({
-      position: parseInt(s.position),
+    return list.ConstructorStandings.map((s, i) => ({
+      position: standingPosition(s.position, i),
       points: parseFloat(s.points),
       wins: parseInt(s.wins),
       team: {
@@ -583,8 +586,8 @@ export async function jolpicaFetchTeamStandings(season: number): Promise<Standin
   );
   const list = data.MRData.StandingsTable.StandingsLists[0];
   if (!list?.ConstructorStandings) return [];
-  return list.ConstructorStandings.map((s) => ({
-    position: parseInt(s.position),
+  return list.ConstructorStandings.map((s, i) => ({
+    position: standingPosition(s.position, i),
     points: parseFloat(s.points),
     wins: parseInt(s.wins),
     team: {
