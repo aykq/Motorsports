@@ -133,6 +133,42 @@ describe("stored race data", () => {
     await syncRaceDetails("f1", 2026, [mk(1, -14), mk(2, -1)]);
     expect(storedDetail(2)!.driverStandingsAfter[0].points).toBe(1137);
   });
+  describe("a result that changed after the standings were stored", () => {
+    const st = (points: Record<string, number>) => Object.entries(points).map(([id, p], i) => ({ position: i + 1, points: p, wins: 0, driver: { id } })) as Standing[];
+    const res = (points: Record<string, number>) => Object.entries(points).map(([driverId, p], i) => ({ position: i + 1, driverId, driverName: driverId, points: p })) as RaceResult[];
+    const done = { raceControlFetched: true, stintsFetched: true, sprintComplete: true };
+    const race = (round: number, results: RaceResult[], sprint = false) =>
+      makeRace({ round, name: `R${round}`, date: at((round - 5) * DAY), status: "completed", results, sessions: [...(sprint ? [{ type: "sprint" as const, date: at((round - 6) * DAY) }] : []), { type: "race", date: at((round - 5) * DAY) }] });
+    // Round 1: a and b swapped places days later. Rounds 1 and 2 still hold the standings from before that.
+    const races = [race(1, res({ b: 25, a: 18 })), race(2, res({ a: 25, b: 18 }), true)];
+    const right: Record<number, Standing[]> = { 1: st({ b: 25, a: 18 }), 2: st({ b: 51, a: 50 }) };
+    const sprintResults = res({ b: 8, a: 7 });
+
+    it("replaces the standings of that race and of the ones after it, once", async () => {
+      await seedDetail(1, emptyDetail({ ...done, driverStandingsAfter: st({ a: 25, b: 18 }) }));
+      await seedDetail(2, emptyDetail({ ...done, sprintResults, driverStandingsAfter: st({ a: 57, b: 44 }) }));
+      m.jolpica.jolpicaFetchRoundDriverStandings.mockImplementation(async (_season: number, round: number) => right[round]);
+      m.jolpica.jolpicaFetchRoundTeamStandings.mockResolvedValue([{ position: 1, points: 43, wins: 1 }]);
+      await syncRaceDetails("f1", 2026, races);
+      expect([1, 2].map((r) => storedDetail(r)!.driverStandingsAfter)).toEqual([right[1], right[2]]);
+      expect(storedDetail(1)!.teamStandingsAfter).toHaveLength(1);
+      await syncRaceDetails("f1", 2026, races);
+      expect(m.jolpica.jolpicaFetchRoundDriverStandings).toHaveBeenCalledTimes(2);
+    });
+    it("keeps the stored standings when the source is no closer to the results", async () => {
+      await seedDetail(1, emptyDetail({ ...done, driverStandingsAfter: right[1] }));
+      await seedDetail(2, emptyDetail({ ...done, sprintResults, driverStandingsAfter: st({ b: 51, a: 49 }) }));
+      m.jolpica.jolpicaFetchRoundDriverStandings.mockResolvedValue(st({ a: 57, b: 43 }));
+      await syncRaceDetails("f1", 2026, races);
+      expect(storedDetail(2)!.driverStandingsAfter).toEqual(st({ b: 51, a: 49 }));
+    });
+    it("does not judge a race whose sprint result or previous standings are missing", async () => {
+      await seedDetail(1, emptyDetail({ ...done, driverStandingsAfter: right[1] }));
+      await seedDetail(2, emptyDetail({ ...done, driverStandingsAfter: right[2] }));
+      await syncRaceDetails("f1", 2026, races);
+      expect(m.jolpica.jolpicaFetchRoundDriverStandings).not.toHaveBeenCalled();
+    });
+  });
   it("three races whose recap keeps failing must not block the rest", async () => {
     const mk = (round: number) => makeRace({ round, name: `R${round}`, date: at(-(10 - round) * DAY), status: "completed", results: rows(20) });
     const races = [1, 2, 3, 4].map(mk);
