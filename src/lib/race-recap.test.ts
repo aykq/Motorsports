@@ -28,18 +28,74 @@ describe("race recap", () => {
     expect(summarizeRace).not.toHaveBeenCalled();
   });
 
-  it("passes on only known tyres of the front runners and notable race control messages", () => {
+  it("passes on only known tyres of the front runners", () => {
     const facts = recapFacts(race, emptyDetail({
       tireStints: [
         { driverNumber: 1, compound: "SOFT", lapStart: 1, lapEnd: 20 },
         { driverNumber: 2, compound: "UNKNOWN", lapStart: 1, lapEnd: 20 },
         { driverNumber: 9, compound: "HARD", lapStart: 1, lapEnd: 20 },
       ] as never,
-      raceControl: ["SAFETY CAR DEPLOYED", "CAR 4 INCIDENT NOTED - CAUSING A COLLISION", "DRS ENABLED"].map((message) => ({ message, lap: 3 })) as never,
     }))!;
 
     expect(facts.tyres).toEqual([{ driver: "Norris", compound: "SOFT", fromLap: 1, toLap: 20 }]);
-    expect(facts.raceControl).toEqual([{ lap: 3, message: "SAFETY CAR DEPLOYED" }]);
+  });
+
+  const control = (...events: [number, string][]) =>
+    recapFacts(race, emptyDetail({ raceControl: events.map(([lap, message]) => ({ lap, message, category: "Other" })) }))!;
+
+  it("turns race control messages into periods with a start and an end", () => {
+    expect(control(
+      [10, "SAFETY CAR DEPLOYED"], [12, "LAPPED CARS MAY NOW OVERTAKE THE SAFETY CAR: 77"], [13, "SAFETY CAR IN THIS LAP"],
+      [20, "VSC DEPLOYED"], [21, "VSC ENDING"],
+      [30, "VSC DEPLOYED"], [32, "SAFETY CAR DEPLOYED"], [33, "RED FLAG - RACE SUSPENDED"], [34, "SAFETY CAR LIGHTS ON"],
+    ).interruptions).toEqual([
+      { type: "safety car", fromLap: 10, toLap: 13 },
+      { type: "virtual safety car", fromLap: 20, toLap: 21 },
+      { type: "virtual safety car", fromLap: 30, toLap: 32 },
+      { type: "safety car", fromLap: 32, endedBy: "red flag" },
+      { type: "red flag", lap: 33 },
+    ]);
+    expect(control([22, "VSC DEPLOYED"], [22, "VSC ENDING"]).interruptions).toEqual([{ type: "virtual safety car", lap: 22 }]);
+  });
+
+  it("lists penalties by driver, and no warnings, investigations or served penalties", () => {
+    expect(control(
+      [5, "BLACK AND WHITE FLAG FOR CAR 2 (AAA) - MOVING UNDER BRAKING"],
+      [6, "FIA STEWARDS: TURN 2 INCIDENT INVOLVING CARS 1 (NOR) AND 2 (AAA) UNDER INVESTIGATION - CAUSING A COLLISION"],
+      [7, "FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 1 (NOR) - CAUSING A COLLISION (16:25:37)"],
+      [8, "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 99 (GIO) - FALSE START - OUT OF POSITION (15:03:08)"],
+      [9, "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 1 (NOR) (15:23:42)"],
+      [9, "FIA STEWARDS: STOP-AND-GO PENALTY FOR CAR 1 (NOR) - TRACK LIMITS (5TH OFFENCE)"],
+      [10, "FIA STEWARDS: PENALTY SERVED - 10 SECOND TIME PENALTY FOR CAR 1 (NOR) - CAUSING A COLLISION"],
+      [11, "FIA STEWARDS: PENALTY SERVED - STOP-AND-GO PENALTY FOR CAR 1 (NOR) - TRACK LIMITS (5TH OFFENCE)"],
+    ).penalties).toEqual([
+      { lap: 7, driver: "Norris", penalty: "10 second time penalty", reason: "causing a collision" },
+      { lap: 8, driver: "GIO", penalty: "drive through penalty", reason: "false start - out of position" },
+      { lap: 9, driver: "Norris", penalty: "5 second time penalty", reason: undefined },
+      { lap: 9, driver: "Norris", penalty: "stop-and-go penalty", reason: "track limits (5th offence)" },
+    ]);
+  });
+
+  it("names the pole sitter only when that driver also started first", () => {
+    const grid = (first: string) => makeRace({ results: results(20).map((r) => ({ ...r, gridPosition: r.driverId === first ? 1 : 5 })) });
+    const detail = emptyDetail({ qualifyingResults: [{ position: 1, driverId: "d0", driverName: "Lando Norris" }] as never });
+
+    expect(recapFacts(grid("d0"), detail)?.pole).toBe("Norris");
+    expect(recapFacts(grid("d1"), detail)?.pole).toBeUndefined();
+    expect(recapFacts(grid("d1"), detail)?.classification[1].grid).toBe("1, but not on pole position");
+  });
+
+  it("says how each driver's race ended", () => {
+    const ends = [
+      { status: "Finished", laps: 53, time: "1:28:03.403" }, { status: "Finished", laps: 53, gap: "+13.722" }, { status: "Lapped", laps: 52, gap: "+2.171" },
+      { status: "Lapped", laps: 51 }, { status: "Retired", laps: 20 }, { status: "Retired", laps: 0 }, { status: "Did not start", laps: 0 },
+    ];
+    const facts = recapFacts(makeRace({ results: results(20).map((r, i) => ({ ...r, ...ends[i] })) }), emptyDetail())!;
+
+    expect(facts.classification.slice(0, ends.length).map((c) => c.outcome)).toEqual([
+      "won in 1:28:03.403", "finished +13.722 behind the winner", "finished 1 lap down",
+      "finished 2 laps down", "retired after 20 laps", "retired on the first lap", "did not start",
+    ]);
   });
 
   it("is written once and again only after the result changes", async () => {
@@ -55,6 +111,7 @@ describe("race recap", () => {
   it.each([
     ["the model fails", null],
     ["one language leaves out the winner", { ...text, en: "Piastri won." }],
+    ["it mentions a pole position the data does not have", { ...text, tr: "Norris pole pozisyonundan kazandı." }],
   ])("is dropped when %s", async (_label, answer) => {
     summarizeRace.mockResolvedValue(answer);
 
