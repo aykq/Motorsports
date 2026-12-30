@@ -114,6 +114,29 @@ function keepKnownSessionTimes(incoming: Race, existing: Race | undefined): Race
   return { ...incoming, date: existing.date, sessions: existing.sessions, sessionTimesEstimated: undefined };
 }
 
+/** Moves stored races, with their session details, to the round numbers the source now uses. */
+export async function renumberRounds(slug: string, season: number, moves: Map<number, number>): Promise<void> {
+  if (!moves.size) return;
+  const from = [...moves.keys()];
+  await db.transaction(async (tx) => {
+    const raceRows = and(eq(cachedRaces.seriesSlug, slug), eq(cachedRaces.season, season), inArray(cachedRaces.round, from));
+    const detailRows = and(eq(cachedRaceDetails.seriesSlug, slug), eq(cachedRaceDetails.season, season), inArray(cachedRaceDetails.round, from));
+    const races = await tx.query.cachedRaces.findMany({ where: raceRows });
+    const details = await tx.query.cachedRaceDetails.findMany({ where: detailRows });
+
+    // Every old row goes first: the new numbers overlap the old ones, and (series, season, round) is unique.
+    await tx.delete(cachedRaces).where(raceRows);
+    await tx.delete(cachedRaceDetails).where(detailRows);
+
+    if (races.length) {
+      await tx.insert(cachedRaces).values(
+        races.map((r) => ({ ...r, round: moves.get(r.round)!, data: { ...(r.data as object), round: moves.get(r.round)! } }))
+      );
+    }
+    if (details.length) await tx.insert(cachedRaceDetails).values(details.map((d) => ({ ...d, round: moves.get(d.round)! })));
+  });
+}
+
 export async function setCachedSchedule(
   slug: string,
   season: number,
@@ -312,23 +335,20 @@ export async function getCachedRaceByRound(
 
 // ─── Race Detail ──────────────────────────────────────────────────────────────
 
+/** Throws when the read fails: a caller that took that for "nothing stored" would overwrite the weekend. */
 export async function getRaceDetailRaw(
   slug: string,
   season: number,
   round: number,
 ): Promise<RaceDetail | null> {
-  try {
-    const row = await db.query.cachedRaceDetails.findFirst({
-      where: and(
-        eq(cachedRaceDetails.seriesSlug, slug),
-        eq(cachedRaceDetails.season, season),
-        eq(cachedRaceDetails.round, round)
-      ),
-    });
-    return row ? (row.data as RaceDetail) : null;
-  } catch {
-    return null;
-  }
+  const row = await db.query.cachedRaceDetails.findFirst({
+    where: and(
+      eq(cachedRaceDetails.seriesSlug, slug),
+      eq(cachedRaceDetails.season, season),
+      eq(cachedRaceDetails.round, round)
+    ),
+  });
+  return row ? (row.data as RaceDetail) : null;
 }
 
 export async function setCachedRaceDetail(

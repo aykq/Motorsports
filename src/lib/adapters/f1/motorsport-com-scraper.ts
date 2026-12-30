@@ -82,7 +82,8 @@ const SLUG_WORD_ALIASES: Record<string, string[]> = {
   "brazilian grand prix": ["brazilian", "paulo"],
 };
 
-export function findF1EventUrl(raceName: string, links: EventLink[]): string | null {
+/** More than one address when the site lists an event several times; only one of those holds the results. */
+export function findF1EventUrls(raceName: string, links: EventLink[]): string[] {
   const normalized = raceName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const alias = SLUG_WORD_ALIASES[normalized];
   const keywords = alias
@@ -97,21 +98,24 @@ export function findF1EventUrl(raceName: string, links: EventLink[]): string | n
     const slugWords = link.slug.toLowerCase().split("-");
     return keywords.some((k) => slugWords.includes(k));
   });
-  return matches.length === 1 ? matches[0]!.url : null;
+  if (matches.length === 1) return [matches[0]!.url];
+  // The shared word alone could be another race (Bahrain and "Bahrain in Malaysia"), so the whole name has to fit.
+  const exact = normalized.replace(/grand prix/, "gp").trim().replace(/[^a-z0-9]+/g, "-");
+  return matches.filter((link) => link.slug.toLowerCase().replace(/-\d+$/, "") === exact).map((link) => link.url);
 }
 
-async function findEventUrl(season: number, raceName: string): Promise<string | null> {
+async function findEventUrls(season: number, raceName: string): Promise<string[]> {
   const index = await scrapeF1ResultsIndex(season);
-  if (!index.length) return null;
-  const url = findF1EventUrl(raceName, index);
-  if (!url) {
+  if (!index.length) return [];
+  const urls = findF1EventUrls(raceName, index);
+  if (!urls.length) {
     await logError({
       source: "scraper/f1",
       severity: "warning",
       message: `No motorsport.com results page match for "${raceName}"`,
     });
   }
-  return url;
+  return urls;
 }
 
 // ─── Results Table Parsing ────────────────────────────────────────────────────
@@ -209,16 +213,26 @@ async function scrapePage<T>(
   st: MScomSession | "TH" | "PT",
   parse: (html: string) => T[]
 ): Promise<T[]> {
-  const url = await findEventUrl(season, raceName);
-  if (!url) return [];
   // Without ?st the page shows the latest session, so always name it; an unpublished session has no table.
-  const pageUrl = `${url}?st=${st}`;
-  const hit = pageCache.get(pageUrl);
-  if (hit && Date.now() - hit.at < PAGE_TTL_MS) return hit.rows as T[];
-  const rows = parse(await fetchPage(pageUrl));
-  // Empty pages are not cached, so a session's results show up on the next sync after publication.
-  if (rows.length) pageCache.set(pageUrl, { at: Date.now(), rows });
-  return rows;
+  const pageUrls = (await findEventUrls(season, raceName)).map((url) => `${url}?st=${st}`);
+  for (const pageUrl of pageUrls) {
+    const hit = pageCache.get(pageUrl);
+    if (hit && Date.now() - hit.at < PAGE_TTL_MS) return hit.rows as T[];
+  }
+  let failure: unknown = null;
+  for (const pageUrl of pageUrls) {
+    try {
+      const rows = parse(await fetchPage(pageUrl));
+      // Empty pages are not cached, so a session's results show up on the next sync after publication.
+      if (!rows.length) continue;
+      pageCache.set(pageUrl, { at: Date.now(), rows });
+      return rows;
+    } catch (err) {
+      failure ??= err;
+    }
+  }
+  if (failure !== null) throw failure;
+  return [];
 }
 
 function scrapeSession(season: number, raceName: string, session: MScomSession): Promise<MScomRow[]> {

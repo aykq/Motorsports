@@ -93,6 +93,12 @@ const RaceResultItemSchema = z.object({
   }).optional(),
 });
 
+// The number on the car that day: Jolpica's permanentNumber always shows the driver's current one.
+function carNumber(r: z.infer<typeof RaceResultItemSchema>): number | undefined {
+  const raw = r.number ?? r.Driver.permanentNumber;
+  return raw ? parseInt(raw) : undefined;
+}
+
 const RaceWithResultsSchema = z.object({
   round: z.string(),
   Results: z.array(RaceResultItemSchema),
@@ -346,7 +352,7 @@ export async function jolpicaFetchResults(
             driverId: r.Driver.driverId,
             driverName: `${r.Driver.givenName} ${r.Driver.familyName}`,
             driverCode: r.Driver.code,
-            driverNumber: r.Driver.permanentNumber ? parseInt(r.Driver.permanentNumber) : undefined,
+            driverNumber: carNumber(r),
             team: r.Constructor.name,
             time: r.position === "1" ? (r.Time?.time || undefined) : undefined,
             gap: r.position !== "1" ? (r.Time?.time || undefined) : undefined,
@@ -385,7 +391,7 @@ export async function jolpicaFetchRaceResults(
       driverId: r.Driver.driverId,
       driverName: `${r.Driver.givenName} ${r.Driver.familyName}`,
       driverCode: r.Driver.code,
-      driverNumber: r.Driver.permanentNumber ? parseInt(r.Driver.permanentNumber) : undefined,
+      driverNumber: carNumber(r),
       team: r.Constructor.name,
       time: r.position === "1" ? (r.Time?.time || undefined) : undefined,
       gap: r.position !== "1" ? (r.Time?.time || undefined) : undefined,
@@ -422,7 +428,7 @@ export async function jolpicaFetchSprintResults(
       driverId: r.Driver.driverId,
       driverName: `${r.Driver.givenName} ${r.Driver.familyName}`,
       driverCode: r.Driver.code,
-      driverNumber: r.Driver.permanentNumber ? parseInt(r.Driver.permanentNumber) : undefined,
+      driverNumber: carNumber(r),
       team: r.Constructor.name,
       time: r.position === "1" ? (r.Time?.time || undefined) : undefined,
       gap: r.position !== "1" ? (r.Time?.time || undefined) : undefined,
