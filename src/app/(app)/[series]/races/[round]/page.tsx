@@ -16,7 +16,7 @@ import { seriesHome } from "@/lib/series-tabs";
 import { notFound } from "next/navigation";
 import { MapPin, Calendar, Clock } from "lucide-react";
 import { BackButton } from "@/components/layout/BackButton";
-import { RaceWeatherSection } from "@/components/race/RaceWeatherSection";
+import { RaceWeekend } from "@/components/race/RaceWeekend";
 import { SessionTabs, type SessionTab } from "@/components/race/SessionTabs";
 import { WECRaceResultsSection } from "@/components/race/WECRaceResultsSection";
 import { CircuitHeroPhoto } from "@/components/race/CircuitHeroPhoto";
@@ -266,63 +266,15 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
     </>
   );
 
-  const weekendSections = (
-    <>
-      {/* ── Program ── */}
-      <section className="space-y-2">
-        <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
-          {t("schedule")}
-        </h2>
-        <div className="overflow-x-auto -mx-4 px-4 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
-          <div className="flex gap-2 pb-1">
-            {[...race.sessions].sort((a, b) => +new Date(a.date) - +new Date(b.date)).map((session) => {
-              const { date, time, dayName } = formatDateTime(session.date);
-              const isPast = new Date(session.date) < now;
-              const isRaceSession = session.type === "race";
-              const sessionKey = session.type as Parameters<typeof tSessions>[0];
-              return (
-                <div
-                  key={session.type}
-                  className={cn(
-                    "flex flex-col gap-1.5 rounded-xl border p-3 flex-1 min-w-[90px] transition-all",
-                    isRaceSession
-                      ? "border-border bg-card"
-                      : "border-border bg-transparent",
-                    isPast && !isRaceSession && "opacity-55"
-                  )}
-                  style={isRaceSession ? { borderColor: `${config.color}55` } : undefined}
-                >
-                  <span className="font-display text-[9px] font-bold tracking-wide text-muted-foreground capitalize">
-                    {dayName}
-                  </span>
-                  <span className={cn(
-                    "font-display text-xs font-semibold leading-tight",
-                    isRaceSession && "text-foreground"
-                  )}>
-                    {tSessions.has(sessionKey) ? tSessions(sessionKey) : session.type}
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">{time}</span>
-                  <span className="text-[10px] text-muted-foreground">{date}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Weather ── */}
-      {coords && (
-        <RaceWeatherSection
-          raceDate={race.date}
-          sessions={race.sessions}
-          lat={coords[0]}
-          lng={coords[1]}
-          status={race.status}
-          accentColor={config.color}
-          enableOpenF1={slug === "f1"}
-        />
-      )}
-    </>
+  const weekend = (
+    <RaceWeekend
+      raceDate={race.date}
+      sessions={race.sessions}
+      coords={coords}
+      status={race.status}
+      accentColor={config.color}
+      enableOpenF1={slug === "f1"}
+    />
   );
 
   return (
@@ -419,7 +371,9 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
         </div>
       </div>
 
-      {isCompleted || isLive ? <>{recapSection}{resultSections}{weekendSections}</> : <>{weekendSections}{resultSections}</>}
+      {weekend}
+      {recapSection}
+      {resultSections}
 
       {!isCompleted && !isLive && !coords && tabs.length === 0 && (
         <div className="text-center py-4 text-muted-foreground">

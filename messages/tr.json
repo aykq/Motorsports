@@ -259,7 +259,6 @@
   },
   "racePage": {
     "round": "Yarış {round}",
-    "schedule": "Program",
     "results": "Yarış Sonuçları",
     "tireStints": "Lastik Stintleri",
     "raceEvents": "Yarış Olayları",
@@ -331,16 +330,15 @@
     "lapsDown": "+{count} tur"
   },
   "weather": {
-    "title": "Hava Durumu",
-    "weekly": "Haftalık Tahmin",
-    "live": "Anlık Hava",
-    "weekend": "Hafta Sonu Hava",
+    "title": "Yarış Hafta Sonu",
+    "timezone": "Saatler {zone}",
+    "live": "Şu an pistte",
+    "atFinish": "Yarış biterken pistte",
+    "rainActive": "Pistte yağmur var",
     "air": "Hava",
     "track": "Pist",
     "humidity": "Nem",
     "wind": "Rüzgar",
-    "rainActive": "Yağmur Aktif",
-    "source": "Kaynak",
     "availableTomorrow": "Hava tahmini yarın görünecek",
     "availableOn": "Hava tahmini {date} itibarıyla görünecek",
     "conditions": {

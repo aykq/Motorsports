@@ -259,7 +259,6 @@
   },
   "racePage": {
     "round": "Race {round}",
-    "schedule": "Schedule",
     "results": "Race Results",
     "tireStints": "Tire Stints",
     "raceEvents": "Race Events",
@@ -331,16 +330,15 @@
     "lapsDown": "+{count, plural, one {# lap} other {# laps}}"
   },
   "weather": {
-    "title": "Weather",
-    "weekly": "Weekly Forecast",
-    "live": "Live Weather",
-    "weekend": "Weekend Weather",
+    "title": "Race Weekend",
+    "timezone": "Times in {zone}",
+    "live": "On track now",
+    "atFinish": "On track at the finish",
+    "rainActive": "Raining on track",
     "air": "Air",
     "track": "Track",
     "humidity": "Humidity",
     "wind": "Wind",
-    "rainActive": "Rain Active",
-    "source": "Source",
     "availableTomorrow": "Forecast will be available tomorrow",
     "availableOn": "Forecast will be available from {date}",
     "conditions": {
