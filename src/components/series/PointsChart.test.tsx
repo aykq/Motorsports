@@ -47,3 +47,15 @@ it("draws a team's best placed driver solid and the teammate dashed", () => {
   const dashes = [...container.querySelectorAll("li line")].map((el) => el.getAttribute("stroke-dasharray"));
   expect(dashes).toEqual([null, "5 4"]);
 });
+
+it("puts the picked round's points on the left axis", () => {
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PointsChart rounds={rounds} lines={[lines[0], { ...lines[1], points: [null, null, 5] }]} />
+    </NextIntlClientProvider>
+  );
+  const readings = () => [...container.querySelectorAll("[data-reading]")].map((el) => el.textContent);
+  expect(readings()).toEqual([]);
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowLeft" });
+  expect(readings()).toEqual(["20"]);
+});

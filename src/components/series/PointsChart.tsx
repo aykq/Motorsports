@@ -53,6 +53,8 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
   const xTicks = rounds.flatMap(({ round }, i) =>
     i === last || i === 0 || (round % 5 === 0 && last - i > 1) ? [{ round, i }] : []
   );
+  const read = active === null ? [] : shown.flatMap((l) => { const points = l.points[at]; return points === null ? [] : [{ line: l, points }]; });
+  const readYs = spreadLabels(read.map((r) => y(r.points)));
   const roundTitle = t("chartRound", { round: rounds[at].round, name: rounds[at].name });
 
   const follow = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -86,8 +88,16 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
       </ul>
 
       <div className="flex pt-2">
-        <div className="relative w-8 shrink-0" style={{ height: HEIGHT }} aria-hidden>
-          {Array.from({ length: top / step + 1 }, (_, k) => k * step).map((v) => (
+        <div className="relative w-10 shrink-0" style={{ height: HEIGHT }} aria-hidden>
+          <svg width="12" height={HEIGHT} className="absolute right-0 top-0 overflow-visible">
+            {read.map(({ line, points }, k) => (
+              <line key={line.id} x1="1" x2="12" y1={readYs[k]} y2={y(points)} stroke={line.color} strokeWidth="1.5" />
+            ))}
+          </svg>
+          {read.map(({ line, points }, k) => (
+            <span key={line.id} data-reading className="absolute right-3.5 -translate-y-1/2 font-mono text-[10px] font-semibold leading-none tabular-nums" style={{ top: readYs[k] }}>{points}</span>
+          ))}
+          {active === null && Array.from({ length: top / step + 1 }, (_, k) => k * step).map((v) => (
             <span key={v} className="absolute right-2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground" style={{ top: y(v) }}>{v}</span>
           ))}
         </div>
@@ -116,6 +126,9 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
                 {lines.filter((l) => !selected.includes(l.id)).map((l) => (
                   <path key={l.id} d={path(l)} stroke="var(--muted-foreground)" strokeOpacity="0.22" strokeWidth="1" vectorEffect="non-scaling-stroke" />
                 ))}
+                {read.map(({ line, points }) => (
+                  <line key={line.id} x1="0" x2={x(at)} y1={y(points)} y2={y(points)} stroke={line.color} strokeOpacity="0.55" strokeWidth="1" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+                ))}
                 {active !== null && (
                   <line x1={x(at)} x2={x(at)} y1="0" y2={HEIGHT} stroke="var(--muted-foreground)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
                 )}
@@ -137,9 +150,12 @@ export function PointsChart({ rounds, lines }: PointsProgress) {
             })}
           </div>
           <div className="relative h-5 mt-1.5" aria-hidden>
-            {xTicks.map(({ round, i }) => (
+            {xTicks.filter(({ i }) => active === null || Math.abs(i - at) > 1).map(({ round, i }) => (
               <span key={round} className="absolute -translate-x-1/2 font-mono text-[10px] text-muted-foreground" style={{ left: `${x(i)}%` }}>{round}</span>
             ))}
+            {active !== null && (
+              <span className="absolute -translate-x-1/2 rounded bg-foreground px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-tight text-background" style={{ left: `${x(at)}%` }}>{rounds[at].round}</span>
+            )}
           </div>
         </div>
 
