@@ -3,8 +3,6 @@ import { getSeriesConfig } from "@/lib/series-config";
 import { getScheduleSeason, getStandingsSeason } from "@/lib/season";
 import { getCircuitPresentation } from "@/lib/circuit-data";
 import { getF1Team, getF1TeamByName } from "@/lib/f1-teams";
-import { BackButton } from "@/components/layout/BackButton";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
 import { StandingsTable } from "@/components/series/StandingsTable";
 import { DriverCard } from "@/components/series/DriverCard";
 import { NextRaceHeroCard, formatRaceWeekend } from "@/components/series/NextRaceHeroCard";
@@ -77,16 +75,7 @@ export default async function SeriesPage({ params }: Props) {
 
   return (
     <div className="pb-24">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 flex flex-col gap-4 pt-4">
-
-        {/* Header */}
-        <div className="flex items-center gap-1 -ml-2">
-          <BackButton fallbackHref="/series" label="" />
-          <h1 className="font-display text-2xl font-bold tracking-tight" style={{ color: config.color }}>{config.name}</h1>
-        </div>
-
-        <SeriesSubNav slug={slug} color={config.color} active="overview" />
-
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 flex flex-col gap-4 pt-5">
         {/* Next race card */}
         {nextRace && (
           <NextRaceHeroCard

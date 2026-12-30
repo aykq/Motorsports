@@ -1,9 +1,11 @@
 "use client";
 
+import { useLocale } from "next-intl";
 import { useState } from "react";
 import Link from "next/link";
 import { Trophy, ChevronDown, ChevronsDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { nationalityLabel } from "@/lib/nationality";
 import type { RaceResult, Standing } from "@/types/series";
 
 interface Props {
@@ -72,7 +74,8 @@ function StandingRow({ standing, rank }: { standing: Standing; rank: number }) {
   const name = standing.driver
     ? `${standing.driver.firstName} ${standing.driver.lastName}`
     : (standing.team?.name ?? "—");
-  const sub = standing.driver?.team ?? standing.team?.nationality;
+  const locale = useLocale();
+  const sub = standing.driver?.team ?? nationalityLabel(standing.team?.nationality, locale);
 
   return (
     <div className="flex items-center gap-3 px-3 py-2 text-xs border-b border-border last:border-0">

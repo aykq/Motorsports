@@ -188,6 +188,12 @@
     animation-fill-mode: both;
   }
 
+  /* Only a slow tab change dims the page: quick ones finish before the delay. */
+  main:has([data-tab-pending]) [data-tab-content] {
+    opacity: 0.5;
+    transition: opacity 200ms 400ms;
+  }
+
   * {
     @apply border-border outline-ring/50;
     cursor: inherit;

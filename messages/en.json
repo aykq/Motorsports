@@ -148,7 +148,7 @@
     "loading": "Signing out..."
   },
   "seriesPage": {
-    "nextRound": "Next Round",
+    "nextRound": "Next Race",
     "viewDetails": "View Details",
     "overview": "Overview",
     "schedule": "Schedule",
@@ -161,7 +161,15 @@
     "latestNews": "Latest News",
     "colPos": "Pos",
     "colName": "Name",
-    "colPoints": "Pts"
+    "colPoints": "Pts",
+    "tabsShort": {
+      "overview": "Overview",
+      "schedule": "Schedule",
+      "standings": "Standings",
+      "drivers": "Drivers",
+      "teams": "Teams",
+      "circuits": "Circuits"
+    }
   },
   "schedulePage": {
     "title": "Schedule",
@@ -170,7 +178,8 @@
     "completed": "Completed ({count})",
     "noData": "No schedule data yet.",
     "now": "Now",
-    "nextRace": "Next"
+    "nextRace": "Next",
+    "winner": "Winner"
   },
   "calendarSubscribe": {
     "title": "Add to calendar",
@@ -219,7 +228,7 @@
     "wins": "Wins",
     "pilots": "Drivers",
     "raceResults": "Race Results",
-    "round": "Round {round}"
+    "round": "Race {round}"
   },
   "circuitsPage": {
     "title": "Circuits",

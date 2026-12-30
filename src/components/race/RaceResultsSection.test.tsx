@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
-vi.mock("next-intl", () => ({ useTranslations: () => (key: string, values?: { count: number }) => `${key} ${values?.count}` }));
+vi.mock("next-intl", () => ({ useLocale: () => "tr", useTranslations: () => (key: string, values?: { count: number }) => `${key} ${values?.count}` }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
 
 import { RaceResultsSection, type RaceLabels } from "./RaceResultsSection";

@@ -8,8 +8,7 @@ import { getMotoGPTeam, getMotoGPTeamByName } from "@/lib/motogp-teams";
 import { getSeriesConfig } from "@/lib/series-config";
 import { TeamLogo } from "@/components/series/TeamLogo";
 import { DriverPhoto } from "@/components/series/DriverPhoto";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
+import { TabIntro } from "@/components/series/TabIntro";
 import { cn } from "@/lib/utils";
 import type { Driver } from "@/types/series";
 import type { SeriesConfig } from "@/lib/series-config";
@@ -88,16 +87,8 @@ export function DriversContent({
     : drivers;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-      <PageHeader
-        backHref={`/${slug}`}
-        backLabel={config.shortName}
-        eyebrow={config.name}
-        title={t("title")}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("count", { count: drivers.length })}</p>}
-      />
-
-      <SeriesSubNav slug={slug} color={config.color} active="drivers" />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-6 space-y-5">
+      <TabIntro title={t("title")} detail={t("count", { count: drivers.length })} />
 
       {/* Sub-series tabs — instant client-side switch, no navigation */}
       {subSeries.length > 0 && (

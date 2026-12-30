@@ -62,7 +62,7 @@ export default async function AppLayout({
         showNonF1Series={showNonF1Series}
       />
       <main className="flex-1 min-w-0 pb-16 md:pb-0">
-        <PageTransitionWrapper>{children}</PageTransitionWrapper>
+        <PageTransitionWrapper showNonF1Series={showNonF1Series}>{children}</PageTransitionWrapper>
       </main>
       <BottomNav isAdmin={userPrefs.role === "admin"} showNonF1Series={showNonF1Series} />
       <InstallPrompt />

@@ -9,7 +9,9 @@ import { notFound } from "next/navigation";
 import { BackButton } from "@/components/layout/BackButton";
 import Link from "next/link";
 import Image from "next/image";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { nationalityLabel } from "@/lib/nationality";
+import { outLabel } from "@/lib/result-status";
 import { readableTextColor } from "@/lib/utils";
 import type { Metadata } from "next";
 
@@ -40,7 +42,7 @@ export default async function TeamDetailPage({ params }: Props) {
   const config = getSeriesConfig(slug);
   if (!config || !config.available) notFound();
 
-  const t = await getTranslations("teamsPage");
+  const [t, locale] = await Promise.all([getTranslations("teamsPage"), getLocale()]);
   const year = await getStandingsSeason(slug);
   const [{ standings: teamStandings }, { standings: driverStandings }, { drivers }, { races }] =
     await Promise.all([
@@ -76,7 +78,7 @@ export default async function TeamDetailPage({ params }: Props) {
 
   const completedRaces = races
     .filter((r) => r.status === "completed")
-    .sort((a, b) => a.round - b.round);
+    .sort((a, b) => b.round - a.round);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-6 pb-8">
@@ -107,7 +109,7 @@ export default async function TeamDetailPage({ params }: Props) {
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">{teamName}</h1>
             <p className="text-sm text-muted-foreground mt-1 font-mono">
-              {year} · {standing?.team?.nationality ?? ""}
+              {[year, nationalityLabel(standing?.team?.nationality, locale)].filter(Boolean).join(" · ")}
             </p>
           </div>
         </div>
@@ -284,13 +286,14 @@ export default async function TeamDetailPage({ params }: Props) {
                       <div className="flex gap-4">
                         {teamResults.map((r) => {
                           const dCode = teamDrivers.find((d) => d.id === r.driverId)?.code ?? r.driverName.split(" ").pop();
+                          const out = outLabel(r.status, r.gap);
                           return (
                             <div key={r.driverId} className="flex items-center gap-1.5 text-xs">
                               <span
-                                className={`text-sm ${positionClass(r.position)}`}
-                                style={r.position <= 3 ? undefined : { color: teamColor }}
+                                className={`text-sm ${out ? "font-bold text-red-400" : positionClass(r.position)}`}
+                                style={out || r.position <= 3 ? undefined : { color: teamColor }}
                               >
-                                P{r.position}
+                                {out ?? `P${r.position}`}
                               </span>
                               <span className="text-muted-foreground">{dCode}</span>
                             </div>

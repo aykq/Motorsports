@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Zap, Trophy, ChevronUp, ChevronDown, Minus } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { nationalityLabel } from "@/lib/nationality";
 import { classifyStatus, lapsDown } from "@/lib/result-status";
 import { TireStints } from "@/components/race/TireStints";
 import { RaceControlSection } from "@/components/race/RaceControlSection";
@@ -127,7 +128,8 @@ function StandingRow({
   const name = standing.driver
     ? `${standing.driver.firstName} ${standing.driver.lastName}`
     : (standing.team?.name ?? "—");
-  const sub = standing.driver?.team ?? standing.team?.nationality;
+  const locale = useLocale();
+  const sub = standing.driver?.team ?? nationalityLabel(standing.team?.nationality, locale);
   const href = standing.driver?.id
     ? `/${slug}/drivers/${standing.driver.id}`
     : standing.team?.id

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Trophy } from "lucide-react";
 import { cn, toTitleCase } from "@/lib/utils";
 import type { Race, RaceStatus } from "@/types/series";
 import type { SeriesConfig } from "@/lib/series-config";
@@ -11,8 +12,12 @@ interface RaceTimelineProps {
   subConfigs: SeriesConfig[];
   locale: string;
   nowLabel: string;
-  statusLabels: Record<RaceStatus, string> & { next: string };
+  statusLabels: TimelineLabels;
+  roundLabel: (round: number) => string;
+  isHidden: (race: Race) => boolean;
 }
+
+type TimelineLabels = Record<RaceStatus, string> & { next: string; winner: string };
 
 type TimelineItem =
   | { kind: "race"; race: Race; isNext: boolean }
@@ -97,15 +102,18 @@ interface RaceRowProps {
   series: SeriesConfig;
   isNext: boolean;
   locale: string;
-  statusLabels: Record<RaceStatus, string> & { next: string };
+  statusLabels: TimelineLabels;
+  roundLabel: (round: number) => string;
+  isHidden: (race: Race) => boolean;
 }
 
-function RaceRow({ race, season, series, isNext, locale, statusLabels }: RaceRowProps) {
+function RaceRow({ race, season, series, isNext, locale, statusLabels, roundLabel, isHidden }: RaceRowProps) {
   const date = getRaceDate(race);
   const isCancelled = race.status === "cancelled";
   const isLive = race.status === "live";
   const isCompleted = race.status === "completed";
 
+  const winner = isCompleted && !isHidden(race) ? race.results?.find((r) => r.position === 1) : undefined;
   const statusLabel = isNext ? statusLabels.next : statusLabels[race.status];
 
   const inner = (
@@ -125,20 +133,19 @@ function RaceRow({ race, season, series, isNext, locale, statusLabels }: RaceRow
       }
     >
       <div className="min-w-0">
-        <div className="flex items-baseline gap-1.5 flex-wrap">
-          {race.round < 900 && (
-            <span className="text-xs text-muted-foreground font-mono shrink-0">
-              R{race.round}
-            </span>
-          )}
-          <span className="text-sm font-semibold leading-tight truncate">
-            {toTitleCase(race.name)}
-          </span>
-        </div>
+        <p className="text-sm font-semibold leading-tight truncate">{toTitleCase(race.name)}</p>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {race.circuitName} · <span className="font-mono">{formatDate(date, locale)}</span>
+          {race.round < 900 && `${roundLabel(race.round)} · `}
+          {race.circuitName} · <span className="font-mono whitespace-nowrap">{formatDate(date, locale)}</span>
         </p>
       </div>
+      {winner ? (
+        <span className="shrink-0 flex items-center gap-1 text-xs font-semibold mt-1" title={statusLabels.winner}>
+          <Trophy className="w-3 h-3 text-[var(--pos-gold)]" aria-label={statusLabels.winner} />
+          <span className="sm:hidden">{winner.driverCode ?? winner.driverName.split(" ").pop()}</span>
+          <span className="hidden sm:inline">{winner.driverName.split(" ").pop()}</span>
+        </span>
+      ) : (
       <span
         className={cn(
           "shrink-0 font-display text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap mt-1",
@@ -150,6 +157,7 @@ function RaceRow({ race, season, series, isNext, locale, statusLabels }: RaceRow
       >
         {statusLabel}
       </span>
+      )}
     </div>
   );
 
@@ -212,6 +220,8 @@ export function RaceTimeline({
   locale,
   nowLabel,
   statusLabels,
+  roundLabel,
+  isHidden,
 }: RaceTimelineProps) {
   const items = buildTimelineItems(races);
   const hasSubSeries = subConfigs.length > 0;
@@ -257,6 +267,8 @@ export function RaceTimeline({
                 isNext={isNext}
                 locale={locale}
                 statusLabels={statusLabels}
+                roundLabel={roundLabel}
+                isHidden={isHidden}
               />
               {hasSubSeries && (
                 <SubSeriesChips

@@ -1,8 +1,7 @@
 import { getCachedSchedule } from "@/lib/cache";
 import { getSeriesConfig } from "@/lib/series-config";
 import { getScheduleSeason } from "@/lib/season";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SeriesSubNav } from "@/components/series/SeriesSubNav";
+import { TabIntro } from "@/components/series/TabIntro";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
@@ -34,16 +33,8 @@ export default async function CircuitsListPage({ params }: Props) {
   ).sort((a, b) => a.circuitName.localeCompare(b.circuitName));
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <PageHeader
-        backHref={`/${slug}`}
-        backLabel={config.shortName}
-        eyebrow={config.name}
-        title={t("title")}
-        subtitle={<p className="text-xs text-muted-foreground font-mono">{t("count", { count: circuits.length })}</p>}
-      />
-
-      <SeriesSubNav slug={slug} color={config.color} active="circuits" />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-6 space-y-6">
+      <TabIntro title={t("title")} detail={t("count", { count: circuits.length })} />
 
       {circuits.length === 0 ? (
         <p className="text-center py-16 text-sm text-muted-foreground">{t("noData")}</p>

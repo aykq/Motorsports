@@ -10,6 +10,8 @@ import { getSpoilerFilter } from "@/lib/viewer";
 import { SpoilerGate } from "@/components/race/SpoilerGate";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { getShowNonF1Series } from "@/lib/app-settings";
+import { seriesHome } from "@/lib/series-tabs";
 import { notFound } from "next/navigation";
 import { MapPin, Calendar, Clock, Sparkles } from "lucide-react";
 import { BackButton } from "@/components/layout/BackButton";
@@ -59,6 +61,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
   if (!config || !config.available) notFound();
 
   const t = await getTranslations("racePage");
+  const tCommon = await getTranslations("common");
   const tSessions = await getTranslations("sessions");
   const tTabLabels = await getTranslations("tabLabels");
   const tStatus = await getTranslations("raceStatus");
@@ -213,9 +216,145 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
     ? formatDateTime(raceSession.date)
     : { date: "—", time: "—" };
 
+  const recapSection = (
+    <>
+      {/* ── Recap ── */}
+      {recap && (
+        <section className="space-y-2">
+          <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            {t("recap")}
+          </h2>
+          <SpoilerGate spoilerKey={spoilerKeys.race ?? null}>
+            <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+              <p className="text-sm leading-relaxed whitespace-pre-line">{locale === "tr" ? recap.tr : recap.en}</p>
+              <p className="text-[10px] text-muted-foreground">{t("recapNote")}</p>
+            </div>
+          </SpoilerGate>
+        </section>
+      )}
+    </>
+  );
+
+  const resultSections = (
+    <>
+      {/* ── WEC Race Results ── */}
+      {slug === "wec" && (isCompleted || isLive) && allResults.length > 0 && (
+        <WECRaceResultsSection
+          results={allResults}
+          slug={slug}
+          driverStandingsAfter={driverStandingsAfter}
+          teamStandingsAfter={teamStandingsAfter}
+          labels={{
+            results: t("results"),
+            championship: t("championship"),
+            driverChampionship: t("driverChampionship"),
+            teamChampionship: t("teamChampionship"),
+            loadMore: t("loadMore"),
+            viewAll: t("viewAll"),
+          }}
+        />
+      )}
+
+      {/* ── Session Tabs (Practice / Qualifying / Race) ── */}
+      {slug === "f1" && tabs.length > 0 && (
+        <SessionTabs
+          tabs={tabs}
+          defaultTab={defaultTab}
+          practice1Results={practice1Results}
+          practice2Results={practice2Results}
+          practice3Results={practice3Results}
+          qualifyingResults={qualifyingResults}
+          sprintQualiResults={sprintQualiResults}
+          sprintResults={sprintResults}
+          raceResults={allResults}
+          tireStints={tireStints}
+          raceControl={raceControl}
+          raceControlTr={raceControlTr}
+          driverStandingsAfter={driverStandingsAfter}
+          teamStandingsAfter={teamStandingsAfter}
+          slug={slug}
+          practiceLabels={practiceLabels}
+          qualifyingLabels={qualifyingLabels}
+          raceLabels={raceLabels}
+          spoilerKeys={spoilerKeys}
+        />
+      )}
+    </>
+  );
+
+  const weekendSections = (
+    <>
+      {/* ── Circuit Hero ── */}
+      {slug === "f1" && (
+        <div className="rounded-xl overflow-hidden aspect-[21/9] relative bg-card">
+          {photoUrl && <CircuitHeroPhoto src={photoUrl} alt={race.circuitName} />}
+          {photoUrl && (
+            <div className="absolute inset-0 hidden dark:block bg-gradient-to-t from-background/60 via-transparent to-transparent pointer-events-none" />
+          )}
+        </div>
+      )}
+
+      {/* ── Program ── */}
+      <section className="space-y-2">
+        <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
+          {t("schedule")}
+        </h2>
+        <div className="overflow-x-auto -mx-4 px-4 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+          <div className="flex gap-2 pb-1">
+            {[...race.sessions].sort((a, b) => +new Date(a.date) - +new Date(b.date)).map((session) => {
+              const { date, time, dayName } = formatDateTime(session.date);
+              const isPast = new Date(session.date) < now;
+              const isRaceSession = session.type === "race";
+              const sessionKey = session.type as Parameters<typeof tSessions>[0];
+              return (
+                <div
+                  key={session.type}
+                  className={cn(
+                    "flex flex-col gap-1.5 rounded-xl border p-3 flex-1 min-w-[90px] transition-all",
+                    isRaceSession
+                      ? "border-border bg-card"
+                      : "border-border bg-transparent",
+                    isPast && !isRaceSession && "opacity-55"
+                  )}
+                  style={isRaceSession ? { borderColor: `${config.color}55` } : undefined}
+                >
+                  <span className="font-display text-[9px] font-bold tracking-wide text-muted-foreground capitalize">
+                    {dayName}
+                  </span>
+                  <span className={cn(
+                    "font-display text-xs font-semibold leading-tight",
+                    isRaceSession && "text-foreground"
+                  )}>
+                    {tSessions.has(sessionKey) ? tSessions(sessionKey) : session.type}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{time}</span>
+                  <span className="text-[10px] text-muted-foreground">{date}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Weather ── */}
+      {coords && (
+        <RaceWeatherSection
+          raceDate={race.date}
+          sessions={race.sessions}
+          lat={coords[0]}
+          lng={coords[1]}
+          status={race.status}
+          accentColor={config.color}
+          enableOpenF1={slug === "f1"}
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <BackButton fallbackHref={`/${slug}/schedule`} label={t("schedule")} />
+      <BackButton fallbackHref={`/${slug}/schedule`} label={tCommon("schedule")} />
 
       {/* ── Livery header ── */}
       <div
@@ -231,7 +370,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
         <div className="relative space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
             <Link
-              href={`/${slug}`}
+              href={seriesHome(slug, await getShowNonF1Series())}
               className="font-display text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded cursor-pointer hover:opacity-80 transition-opacity"
               style={{ backgroundColor: config.color + "22", color: config.color }}
             >
@@ -302,129 +441,7 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
         </div>
       </div>
 
-      {/* ── Circuit Hero ── */}
-      {slug === "f1" && (
-        <div className="rounded-xl overflow-hidden aspect-[21/9] relative bg-card">
-          {photoUrl && <CircuitHeroPhoto src={photoUrl} alt={race.circuitName} />}
-          {photoUrl && (
-            <div className="absolute inset-0 hidden dark:block bg-gradient-to-t from-background/60 via-transparent to-transparent pointer-events-none" />
-          )}
-        </div>
-      )}
-
-      {/* ── Program ── */}
-      <section className="space-y-2">
-        <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
-          {t("schedule")}
-        </h2>
-        <div className="overflow-x-auto -mx-4 px-4 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
-          <div className="flex gap-2 pb-1">
-            {[...race.sessions].sort((a, b) => +new Date(a.date) - +new Date(b.date)).map((session) => {
-              const { date, time, dayName } = formatDateTime(session.date);
-              const isPast = new Date(session.date) < now;
-              const isRaceSession = session.type === "race";
-              const sessionKey = session.type as Parameters<typeof tSessions>[0];
-              return (
-                <div
-                  key={session.type}
-                  className={cn(
-                    "flex flex-col gap-1.5 rounded-xl border p-3 flex-1 min-w-[90px] transition-all",
-                    isRaceSession
-                      ? "border-border bg-card"
-                      : "border-border bg-transparent",
-                    isPast && !isRaceSession && "opacity-55"
-                  )}
-                  style={isRaceSession ? { borderColor: `${config.color}55` } : undefined}
-                >
-                  <span className="font-display text-[9px] font-bold tracking-wide text-muted-foreground capitalize">
-                    {dayName}
-                  </span>
-                  <span className={cn(
-                    "font-display text-xs font-semibold leading-tight",
-                    isRaceSession && "text-foreground"
-                  )}>
-                    {tSessions.has(sessionKey) ? tSessions(sessionKey) : session.type}
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">{time}</span>
-                  <span className="text-[10px] text-muted-foreground">{date}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Weather ── */}
-      {coords && (
-        <RaceWeatherSection
-          raceDate={race.date}
-          sessions={race.sessions}
-          lat={coords[0]}
-          lng={coords[1]}
-          status={race.status}
-          accentColor={config.color}
-          enableOpenF1={slug === "f1"}
-        />
-      )}
-
-      {/* ── WEC Race Results ── */}
-      {slug === "wec" && (isCompleted || isLive) && allResults.length > 0 && (
-        <WECRaceResultsSection
-          results={allResults}
-          slug={slug}
-          driverStandingsAfter={driverStandingsAfter}
-          teamStandingsAfter={teamStandingsAfter}
-          labels={{
-            results: t("results"),
-            championship: t("championship"),
-            driverChampionship: t("driverChampionship"),
-            teamChampionship: t("teamChampionship"),
-            loadMore: t("loadMore"),
-            viewAll: t("viewAll"),
-          }}
-        />
-      )}
-
-      {/* ── Session Tabs (Practice / Qualifying / Race) ── */}
-      {slug === "f1" && tabs.length > 0 && (
-        <SessionTabs
-          tabs={tabs}
-          defaultTab={defaultTab}
-          practice1Results={practice1Results}
-          practice2Results={practice2Results}
-          practice3Results={practice3Results}
-          qualifyingResults={qualifyingResults}
-          sprintQualiResults={sprintQualiResults}
-          sprintResults={sprintResults}
-          raceResults={allResults}
-          tireStints={tireStints}
-          raceControl={raceControl}
-          raceControlTr={raceControlTr}
-          driverStandingsAfter={driverStandingsAfter}
-          teamStandingsAfter={teamStandingsAfter}
-          slug={slug}
-          practiceLabels={practiceLabels}
-          qualifyingLabels={qualifyingLabels}
-          raceLabels={raceLabels}
-          spoilerKeys={spoilerKeys}
-        />
-      )}
-
-      {/* ── Recap ── */}
-      {recap && (
-        <section className="space-y-2">
-          <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            {t("recap")}
-          </h2>
-          <SpoilerGate spoilerKey={spoilerKeys.race ?? null}>
-            <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-              <p className="text-sm leading-relaxed whitespace-pre-line">{locale === "tr" ? recap.tr : recap.en}</p>
-              <p className="text-[10px] text-muted-foreground">{t("recapNote")}</p>
-            </div>
-          </SpoilerGate>
-        </section>
-      )}
+      {isCompleted || isLive ? <>{recapSection}{resultSections}{weekendSections}</> : <>{weekendSections}{resultSections}</>}
 
       {!isCompleted && !isLive && !coords && tabs.length === 0 && (
         <div className="text-center py-4 text-muted-foreground">
