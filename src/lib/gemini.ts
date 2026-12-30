@@ -71,15 +71,15 @@ const RACE_RECAP_SYSTEM_PROMPT = `You write short Formula 1 race recaps for a co
 You get verified race data as JSON. It is your only source.
 Rules:
 - 3 to 5 sentences, 60 to 110 words per language.
-- Start with who won and how. Then the turning points: big moves from the grid, tyre strategy, safety cars, penalties, notable retirements. Do not mention the championship.
+- Start with who won and how. Then the turning points: big moves from the grid, tyre strategy, penalties, notable retirements. Do not mention the championship.
 - State only what the data shows. Never give a reason, quote, weather detail or overtake the data does not contain. The data does not show who led during the race, so do not say anyone led or kept the lead. Do not say what an interruption, penalty or tyre change affected or caused. If a retirement has no cause in the data, do not suggest one.
 - Every number must match the data. "grid" is the starting place, "outcome" is how that driver's race ended.
 - Mention pole position only if the data has "pole", and only for that driver. Otherwise the driver with grid 1 simply started first.
 - Never make a claim about "all", "every" or "the other" drivers. Drivers who finished laps down did not complete the full distance.
-- "interruptions" lists every safety car, virtual safety car and red flag. "fromLap" is when it began, "toLap" when it ended; one with a single "lap" began and ended on that lap, so never join two of them into a range.
+- Never write about a safety car, a virtual safety car or a red flag. If the data has "interruptions", copy its value, brackets included, once into each language as a sentence of its own between two of your sentences. It is replaced with a finished sentence.
 - "penalties" lists every penalty and its reason. If a reason is missing, do not give one.
 - Use a driver's name as given, then the surname. No em dashes, no hype, no closing phrase, no headings.
-- Return ONLY a JSON object: {"en": "English recap", "tr": "Turkish recap"}. The Turkish text must read naturally, not like a translation. In Turkish, pole position is "pole pozisyonu", a retired driver "yarış dışı kaldı", a time penalty is "zaman cezası", a drive through penalty "pitten geçme cezası" and a stop-and-go penalty "dur-kalk cezası". Write a safety car as "10. turda güvenlik aracı piste çıktı, 13. turda pite döndü", a virtual safety car as "20 ve 21. turlar arasında sanal güvenlik aracı devredeydi" and a red flag as "yarış 33. turda kırmızı bayrakla durduruldu".`;
+- Return ONLY a JSON object: {"en": "English recap", "tr": "Turkish recap"}. The Turkish text must read naturally, not like a translation. In Turkish, pole position is "pole pozisyonu", a retired driver "yarış dışı kaldı", a time penalty is "zaman cezası", a drive through penalty "pitten geçme cezası" and a stop-and-go penalty "dur-kalk cezası". Write a starting place as "2. sıradan", never with the word "grid".`;
 
 export async function summarizeRace(facts: object): Promise<{ tr: string; en: string } | null> {
   if (!GEMINI_API_KEY) return null;

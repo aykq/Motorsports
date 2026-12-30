@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { outLabel } from "@/lib/result-status";
+import { lapsDown, outLabel } from "@/lib/result-status";
 import { useTranslations } from "next-intl";
 import type { RaceResult, RaceWithYear } from "@/types/series";
 
@@ -51,7 +51,10 @@ function positionBadge(pos: number, out: string | null) {
 }
 
 function RaceRow({ slug, race, result }: { slug: string } & RaceResultEntry) {
+  const t = useTranslations("common");
   const out = outLabel(result.status, result.gap);
+  const down = lapsDown(result, race.results?.find((r) => r.position === 1)?.laps);
+  const time = down ? t("lapsDown", { count: down }) : result.gap ?? result.time;
 
   return (
     <Link
@@ -64,9 +67,7 @@ function RaceRow({ slug, race, result }: { slug: string } & RaceResultEntry) {
         <span className="text-xs shrink-0 text-red-400 font-semibold">{out}</span>
       ) : (
         <div className="flex items-center gap-2 shrink-0">
-          {(result.gap ?? result.time) && (
-            <span className="text-xs text-foreground">{result.gap ?? result.time}</span>
-          )}
+          {time && <span className="text-xs text-foreground">{time}</span>}
           {result.points > 0 && <span className="text-xs font-bold text-foreground">+{result.points}p</span>}
         </div>
       )}

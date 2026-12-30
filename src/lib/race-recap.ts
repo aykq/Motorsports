@@ -1,6 +1,10 @@
 import { createHash } from "crypto";
 import { summarizeRace } from "@/lib/gemini";
+import { lapsDown } from "@/lib/result-status";
 import type { Race, RaceControlEvent, RaceDetail, RaceResult } from "@/types/series";
+
+// The model places this mark; the finished safety car and red flag sentences replace it.
+const INTERRUPTIONS_MARK = "[INTERRUPTIONS]";
 
 const surname = (name: string) => name.trim().split(/\s+/).pop()!;
 
@@ -8,48 +12,59 @@ function outcome(r: RaceResult, winnerLaps: number | undefined): string {
   if (r.position === 1) return `won in ${r.time}`;
   if (r.status === "Finished") return r.gap ? `finished ${r.gap} behind the winner` : "finished";
   if (r.status === "Lapped") {
-    // Jolpica's gap for a lapped car is not the gap to the winner.
-    const down = winnerLaps && r.laps ? winnerLaps - r.laps : 0;
-    return down > 0 ? `finished ${down} ${down === 1 ? "lap" : "laps"} down` : "finished at least one lap down";
+    const down = lapsDown(r, winnerLaps);
+    return down ? `finished ${down} ${down === 1 ? "lap" : "laps"} down` : "finished at least one lap down";
   }
   if (r.status === "Retired") return r.laps ? `retired after ${r.laps} ${r.laps === 1 ? "lap" : "laps"}` : "retired on the first lap";
   return r.status.toLowerCase();
 }
 
-interface Interruption {
-  type: "safety car" | "virtual safety car" | "red flag";
-  lap?: number;
-  fromLap?: number;
-  toLap?: number;
-  endedBy?: "red flag";
-}
+type InterruptionType = "safety car" | "virtual safety car" | "red flag";
 
-// Raw messages like "SAFETY CAR IN THIS LAP" get misread by the model, so it only sees what they mean.
-function interruptions(events: RaceControlEvent[]): Interruption[] {
-  const list: Interruption[] = [];
-  let open: Interruption | null = null;
-  const close = (lap: number | undefined, endedBy?: "red flag") => {
-    if (open && endedBy) open.endedBy = endedBy;
-    else if (open && open.fromLap === lap) {
-      open.lap = lap;
-      delete open.fromLap;
-    } else if (open) open.toLap = lap;
+function interruptions(events: RaceControlEvent[], raceLaps: number | undefined) {
+  const periods: Array<{ type: InterruptionType; from: number; to: number }> = [];
+  let open: (typeof periods)[number] | null = null;
+  const close = (lap: number) => {
+    if (open) open.to = lap;
     open = null;
   };
   for (const { lap, message } of events) {
+    if (lap === undefined) continue;
     const deployed = /^(VIRTUAL SAFETY CAR|VSC|SAFETY CAR) DEPLOYED/i.exec(message)?.[1];
     if (deployed) {
       close(lap);
-      open = { type: /^safety/i.test(deployed) ? "safety car" : "virtual safety car", fromLap: lap };
-      list.push(open);
+      open = { type: /^safety/i.test(deployed) ? "safety car" : "virtual safety car", from: lap, to: raceLaps ?? lap };
+      periods.push(open);
     } else if (/^(SAFETY CAR IN THIS LAP|(VIRTUAL SAFETY CAR|VSC) ENDING)/i.test(message)) {
       close(lap);
     } else if (/^RED FLAG/i.test(message)) {
-      close(lap, "red flag");
-      list.push({ type: "red flag", lap });
+      close(lap);
+      periods.push({ type: "red flag", from: lap, to: lap });
     }
   }
-  return list;
+  return periods;
+}
+
+const INTERRUPTION_TEXT: Record<InterruptionType, { tr: (when: string) => string; en: (when: string) => string }> = {
+  "safety car": { tr: (when) => `Güvenlik aracı ${when} pistteydi.`, en: (when) => `The safety car was on track on ${when}.` },
+  "virtual safety car": { tr: (when) => `Sanal güvenlik aracı ${when} devredeydi.`, en: (when) => `The virtual safety car was active on ${when}.` },
+  "red flag": { tr: (when) => `Yarış ${when} kırmızı bayrakla durduruldu.`, en: (when) => `The race was stopped with a red flag on ${when}.` },
+};
+
+/** Written here and not by the model, which misread these messages and joined separate laps into one range. */
+function interruptionText(events: RaceControlEvent[], raceLaps: number | undefined): { tr: string; en: string } | undefined {
+  const periods = interruptions(events, raceLaps);
+  if (!periods.length) return undefined;
+  const sentences = [...new Set(periods.map((p) => p.type))].map((type) => {
+    const laps = [...new Set(periods.filter((p) => p.type === type).map((p) => (p.from === p.to ? `${p.from}` : `${p.from}-${p.to}`)))];
+    const list = (and: string) => (laps.length > 1 ? `${laps.slice(0, -1).join(", ")} ${and} ${laps.at(-1)}` : laps[0]);
+    const single = laps.length === 1 && !laps[0].includes("-");
+    return {
+      tr: INTERRUPTION_TEXT[type].tr(`${list("ve")}. ${single ? "turda" : "turlarda"}`),
+      en: INTERRUPTION_TEXT[type].en(`${single ? "lap" : "laps"} ${list("and")}`),
+    };
+  });
+  return { tr: sentences.map((s) => s.tr).join(" "), en: sentences.map((s) => s.en).join(" ") };
 }
 
 function penalties(events: RaceControlEvent[], byNumber: Map<number | undefined, string>) {
@@ -87,7 +102,7 @@ export function recapFacts(race: Race, detail: RaceDetail) {
     tyres: detail.tireStints
       .filter((s) => s.compound !== "UNKNOWN" && results.some((r) => r.position <= 5 && r.driverNumber === s.driverNumber))
       .map((s) => ({ driver: byNumber.get(s.driverNumber), compound: s.compound, fromLap: s.lapStart, toLap: s.lapEnd })),
-    interruptions: interruptions(detail.raceControl),
+    interruptions: interruptionText(detail.raceControl, results[0].laps),
     penalties: penalties(detail.raceControl, byNumber),
   };
 }
@@ -99,13 +114,25 @@ export function needsRecap(race: Race, detail: RaceDetail): boolean {
   return !!facts && detail.recap?.sourceHash !== hashOf(facts);
 }
 
+function withInterruptions(text: string, sentence = ""): string {
+  const [before, ...after] = text.split(INTERRUPTIONS_MARK);
+  return [before, sentence, ...after].map((part) => part.replace(/^\s*\.?\s+|\s+$/g, "")).filter((part) => part && part !== ".").join(" ");
+}
+
 export async function writeRecap(race: Race, detail: RaceDetail): Promise<RaceDetail["recap"] | null> {
   const facts = recapFacts(race, detail);
   if (!facts) return null;
 
-  const summary = await summarizeRace(facts);
+  const summary = await summarizeRace({ ...facts, interruptions: facts.interruptions && INTERRUPTIONS_MARK });
   const winner = surname(facts.classification[0].driver);
   if (!summary?.tr.includes(winner) || !summary.en.includes(winner)) return null;
-  if (!facts.pole && /\bpole\b/i.test(summary.tr + summary.en)) return null;
-  return { ...summary, sourceHash: hashOf(facts) };
+  const written = summary.tr + summary.en;
+  if (!facts.pole && /\bpole\b/i.test(written)) return null;
+  const aboutPenalty = facts.penalties.some((p) => /safety car|vsc|red flag/i.test(p.reason ?? ""));
+  if (!aboutPenalty && /güvenlik aracı|safety car|kırmızı bayrak|red flag/i.test(written)) return null;
+  return {
+    tr: withInterruptions(summary.tr, facts.interruptions?.tr),
+    en: withInterruptions(summary.en, facts.interruptions?.en),
+    sourceHash: hashOf(facts),
+  };
 }

@@ -316,7 +316,8 @@
   },
   "common": {
     "back": "Back",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "lapsDown": "+{count, plural, one {# lap} other {# laps}}"
   },
   "weather": {
     "title": "Weather",

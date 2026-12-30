@@ -43,19 +43,31 @@ describe("race recap", () => {
   const control = (...events: [number, string][]) =>
     recapFacts(race, emptyDetail({ raceControl: events.map(([lap, message]) => ({ lap, message, category: "Other" })) }))!;
 
-  it("turns race control messages into periods with a start and an end", () => {
+  it("writes the safety car and red flag sentences itself", () => {
     expect(control(
       [10, "SAFETY CAR DEPLOYED"], [12, "LAPPED CARS MAY NOW OVERTAKE THE SAFETY CAR: 77"], [13, "SAFETY CAR IN THIS LAP"],
       [20, "VSC DEPLOYED"], [21, "VSC ENDING"],
       [30, "VSC DEPLOYED"], [32, "SAFETY CAR DEPLOYED"], [33, "RED FLAG - RACE SUSPENDED"], [34, "SAFETY CAR LIGHTS ON"],
-    ).interruptions).toEqual([
-      { type: "safety car", fromLap: 10, toLap: 13 },
-      { type: "virtual safety car", fromLap: 20, toLap: 21 },
-      { type: "virtual safety car", fromLap: 30, toLap: 32 },
-      { type: "safety car", fromLap: 32, endedBy: "red flag" },
-      { type: "red flag", lap: 33 },
-    ]);
-    expect(control([22, "VSC DEPLOYED"], [22, "VSC ENDING"]).interruptions).toEqual([{ type: "virtual safety car", lap: 22 }]);
+    ).interruptions).toEqual({
+      tr: "Güvenlik aracı 10-13 ve 32-33. turlarda pistteydi. Sanal güvenlik aracı 20-21 ve 30-32. turlarda devredeydi. Yarış 33. turda kırmızı bayrakla durduruldu.",
+      en: "The safety car was on track on laps 10-13 and 32-33. The virtual safety car was active on laps 20-21 and 30-32. The race was stopped with a red flag on lap 33.",
+    });
+    expect(control([22, "VSC DEPLOYED"], [22, "VSC ENDING"], [39, "VSC DEPLOYED"], [39, "VSC ENDING"]).interruptions).toEqual({
+      tr: "Sanal güvenlik aracı 22 ve 39. turlarda devredeydi.",
+      en: "The virtual safety car was active on laps 22 and 39.",
+    });
+    expect(control([5, "TRACK CLEAR"]).interruptions).toBeUndefined();
+  });
+
+  it("puts those sentences where the model left the mark, or at the end", async () => {
+    const detail = emptyDetail({ raceControl: [{ lap: 4, message: "RED FLAG - RACE SUSPENDED", category: "Flag" }] });
+    summarizeRace.mockResolvedValue({ tr: "Norris kazandı. [INTERRUPTIONS]. Hamilton ikinci oldu.", en: "Norris won." });
+
+    expect(await writeRecap(race, detail)).toMatchObject({
+      tr: "Norris kazandı. Yarış 4. turda kırmızı bayrakla durduruldu. Hamilton ikinci oldu.",
+      en: "Norris won. The race was stopped with a red flag on lap 4.",
+    });
+    expect(summarizeRace).toHaveBeenCalledWith(expect.objectContaining({ interruptions: "[INTERRUPTIONS]" }));
   });
 
   it("lists penalties by driver, and no warnings, investigations or served penalties", () => {
@@ -111,6 +123,7 @@ describe("race recap", () => {
   it.each([
     ["the model fails", null],
     ["one language leaves out the winner", { ...text, en: "Piastri won." }],
+    ["it writes about a safety car on its own", { ...text, en: "Norris won after a safety car." }],
     ["it mentions a pole position the data does not have", { ...text, tr: "Norris pole pozisyonundan kazandı." }],
   ])("is dropped when %s", async (_label, answer) => {
     summarizeRace.mockResolvedValue(answer);
