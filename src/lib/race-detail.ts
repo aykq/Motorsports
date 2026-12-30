@@ -179,8 +179,21 @@ const hasQualifyingTimes = (rows: QualifyingDriverResult[] | undefined) => !!row
 const racePoints = (race: Race) => (race.results ?? []).reduce((sum, r) => sum + r.points, 0);
 const totalPoints = (standings: Standing[] | undefined) => (standings ?? []).reduce((sum, s) => sum + s.points, 0);
 
+/** Points by which the standings differ from the previous standings plus this weekend's results; 0 when that cannot be told. */
+function pointsOff(standings: Standing[], before: Standing[] | null, race: Race, sprintResults: RaceResult[] | undefined): number {
+  const hadSprint = race.sessions.some((s) => s.type === "sprint");
+  if (!before || !race.results?.length || (hadSprint && !sprintResults?.length)) return 0;
+  const difference = new Map<string, number>();
+  const add = (driverId: string | undefined, points: number) => driverId && difference.set(driverId, (difference.get(driverId) ?? 0) + points);
+  for (const s of standings) add(s.driver?.id, s.points);
+  if (!difference.size) return 0;
+  for (const s of before) add(s.driver?.id, -s.points);
+  for (const r of [...race.results, ...(sprintResults ?? [])]) add(r.driverId, -r.points);
+  return [...difference.values()].reduce((sum, d) => sum + Math.abs(d), 0);
+}
+
 // Jolpica fills these in hours after the race, when the session windows are already closed.
-async function refillLateData(season: number, race: Race, stored: RaceDetail, pointsBefore: number): Promise<RaceDetail | null> {
+async function refillLateData(season: number, race: Race, stored: RaceDetail, pointsBefore: number, before: Standing[] | null): Promise<RaceDetail | null> {
   const patch: Partial<RaceDetail> = {};
 
   if (race.sessions.some((s) => s.type === "qualifying") && !hasQualifyingTimes(stored.qualifyingResults)) {
@@ -195,12 +208,15 @@ async function refillLateData(season: number, race: Race, stored: RaceDetail, po
 
   // Right after a race Jolpica still answers with the standings from the round before.
   const storedPoints = totalPoints(stored.driverStandingsAfter);
-  if (storedPoints <= pointsBefore || storedPoints < pointsBefore + racePoints(race)) {
+  // A result can also change days later, which leaves the stored total right and the drivers wrong.
+  const storedOff = pointsOff(stored.driverStandingsAfter, before, race, stored.sprintResults);
+  if (storedPoints <= pointsBefore || storedPoints < pointsBefore + racePoints(race) || storedOff > 0) {
     const [drivers, teams] = await Promise.all([
       jolpicaFetchRoundDriverStandings(season, race.round),
       jolpicaFetchRoundTeamStandings(season, race.round),
     ]);
-    if (totalPoints(drivers) > Math.max(pointsBefore, storedPoints)) {
+    const closer = totalPoints(drivers) > pointsBefore && pointsOff(drivers, before, race, stored.sprintResults) < storedOff;
+    if (totalPoints(drivers) > Math.max(pointsBefore, storedPoints) || closer) {
       patch.driverStandingsAfter = drivers;
       if (teams.length) patch.teamStandingsAfter = teams;
     }
@@ -283,12 +299,15 @@ export async function syncRaceDetails(
   let synced = 0;
   const recapQueue: Array<{ race: Race; detail: RaceDetail }> = [];
   let pointsBefore = 0;
+  let standingsBefore: Standing[] | null = [];
 
   // Whole current season, not a 14-day window. Fully-populated races take the
   // fast path below (one DB read, no API); only real gaps hit OpenF1, and the
   // *Fetched flags stop them retrying once healed.
   const started = races.filter((r) => r.status === "completed" || r.status === "live").sort((a, b) => a.round - b.round);
   for (const race of started) {
+    const before = standingsBefore;
+    standingsBefore = null;
     try {
       const isCompleted = race.status === "completed";
 
@@ -333,13 +352,14 @@ export async function syncRaceDetails(
           !missingStintsData &&
           !missingSprintResults
         ) {
-          const refilled = await refillLateData(season, race, rawDetail, pointsBefore);
+          const refilled = await refillLateData(season, race, rawDetail, pointsBefore, before);
           if (refilled) {
             await setCachedRaceDetail(slug, season, race.round, refilled);
             rawDetail = refilled;
             synced++;
           }
           pointsBefore = Math.max(pointsBefore, totalPoints(rawDetail.driverStandingsAfter));
+          if (rawDetail.driverStandingsAfter.length) standingsBefore = rawDetail.driverStandingsAfter;
 
           // Practice drivers are derived from race.results by car number and
           // written once; if race.results were later corrected, re-derive.
