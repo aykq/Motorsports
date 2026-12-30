@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Zap, Trophy, ChevronUp, ChevronDown, Minus } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { classifyStatus } from "@/lib/result-status";
+import { classifyStatus, lapsDown } from "@/lib/result-status";
 import { TireStints } from "@/components/race/TireStints";
 import { RaceControlSection } from "@/components/race/RaceControlSection";
 import type { RaceResult, Standing, TireStint, RaceControlEvent } from "@/types/series";
@@ -71,11 +72,13 @@ function PositionBadge({ position }: { position: number }) {
   );
 }
 
-function CompactResultRow({ result, slug }: { result: RaceResult; slug: string }) {
+function CompactResultRow({ result, slug, winnerLaps }: { result: RaceResult; slug: string; winnerLaps?: number }) {
+  const t = useTranslations("common");
+  const down = lapsDown(result, winnerLaps);
   const { isLapped, isDNS, isDNF, isFinished, isRed } = classifyStatus(result.status, result.gap);
   const displayName = result.driverCode ?? result.driverName.split(" ").pop()!;
   const displayTime = isLapped
-    ? (result.gap ?? result.status)
+    ? (down ? t("lapsDown", { count: down }) : result.status)
     : isDNS
     ? "DNS"
     : isDNF
@@ -175,8 +178,10 @@ export function RaceResultsSection({
   labels,
   slug,
 }: Props) {
+  const t = useTranslations("common");
   if (!results.length) return null;
 
+  const winnerLaps = results.find((r) => r.position === 1)?.laps;
   const fastestLapHolder = results.find((r) => r.fastestLap);
   const topResults = results.filter((r) => r.position <= 10);
   const nonPoints = results.filter((r) => r.position > 10);
@@ -217,11 +222,12 @@ export function RaceResultsSection({
           <div className="divide-y divide-border">
             {topResults.map((result, index) => {
               const { isLapped, isDNS, isDNF, isFinished, isOut, isRed } = classifyStatus(result.status, result.gap);
+              const down = lapsDown(result, winnerLaps);
               const displayTime =
                 result.position === 1
                   ? (result.time ?? "—")
                   : isLapped
-                  ? (result.gap ?? result.status)
+                  ? (down ? t("lapsDown", { count: down }) : result.status)
                   : isDNS
                   ? "DNS"
                   : isDNF
@@ -282,12 +288,12 @@ export function RaceResultsSection({
               <div className="grid grid-cols-2 divide-x divide-border">
                 <div className="divide-y divide-border">
                   {nonPoints.slice(0, npHalf).map((r) => (
-                    <CompactResultRow key={r.position} result={r} slug={slug} />
+                    <CompactResultRow key={r.position} result={r} slug={slug} winnerLaps={winnerLaps} />
                   ))}
                 </div>
                 <div className="divide-y divide-border">
                   {nonPoints.slice(npHalf).map((r) => (
-                    <CompactResultRow key={r.position} result={r} slug={slug} />
+                    <CompactResultRow key={r.position} result={r} slug={slug} winnerLaps={winnerLaps} />
                   ))}
                 </div>
               </div>

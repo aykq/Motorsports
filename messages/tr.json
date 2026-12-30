@@ -316,7 +316,8 @@
   },
   "common": {
     "back": "Geri",
-    "schedule": "Takvim"
+    "schedule": "Takvim",
+    "lapsDown": "+{count} tur"
   },
   "weather": {
     "title": "Hava Durumu",
