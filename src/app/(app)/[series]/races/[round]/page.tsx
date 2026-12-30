@@ -268,16 +268,6 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
 
   const weekendSections = (
     <>
-      {/* ── Circuit Hero ── */}
-      {slug === "f1" && (
-        <div className="rounded-xl overflow-hidden aspect-[21/9] relative bg-card">
-          {photoUrl && <CircuitHeroPhoto src={photoUrl} alt={race.circuitName} />}
-          {photoUrl && (
-            <div className="absolute inset-0 hidden dark:block bg-gradient-to-t from-background/60 via-transparent to-transparent pointer-events-none" />
-          )}
-        </div>
-      )}
-
       {/* ── Program ── */}
       <section className="space-y-2">
         <h2 className="font-display text-xs font-semibold text-muted-foreground tracking-wide">
@@ -341,21 +331,26 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
 
       {/* ── Livery header ── */}
       <div
-        className="relative overflow-hidden rounded-2xl border border-border p-5"
-        style={{
-          background: `linear-gradient(135deg, ${config.color}40 0%, ${config.color}10 50%, transparent 100%)`,
-        }}
+        // Text sits on a darkened photo, so it needs the dark colors in the light theme too.
+        className={cn("relative isolate overflow-hidden rounded-2xl border border-border p-5", photoUrl && "dark bg-background text-foreground pt-24 sm:pt-36")}
+        style={photoUrl ? ({ "--muted-foreground": "oklch(0.87 0.01 256)" } as React.CSSProperties) : undefined}
       >
+        {photoUrl && (
+          <div className="absolute inset-0 -z-20">
+            <CircuitHeroPhoto src={photoUrl} alt={race.circuitName} />
+            <div className="absolute inset-0 bg-gradient-to-t from-background from-15% via-background/75 via-60% to-transparent" />
+          </div>
+        )}
         <div
-          className="absolute -right-8 -top-8 w-40 h-40 rounded-full opacity-10 blur-2xl"
-          style={{ backgroundColor: config.color }}
+          className="absolute inset-0 -z-10"
+          style={{ background: `linear-gradient(135deg, ${config.color}40 0%, ${config.color}10 50%, transparent 100%)` }}
         />
         <div className="relative space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href={seriesHome(slug, await getShowNonF1Series())}
               className="font-display text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded cursor-pointer hover:opacity-80 transition-opacity"
-              style={{ backgroundColor: config.color + "22", color: config.color }}
+              style={photoUrl ? { backgroundColor: config.color, color: "#fff" } : { backgroundColor: config.color + "22", color: config.color }}
             >
               {config.shortName}
             </Link>
@@ -396,23 +391,23 @@ export default async function RaceDetailPage({ params, searchParams }: Props) {
             return (
               <SpoilerGate spoilerKey={spoilerKeys.race ?? null}>
               <div className="flex items-end gap-2 pt-1">
-                <div className="flex flex-col items-center gap-0.5 flex-1 opacity-80">
+                <div className="flex flex-col items-center gap-0.5 flex-1">
                   <span className="font-mono text-[9px] text-[var(--pos-silver)] tracking-widest">P2</span>
-                  <div className="w-full rounded-lg border border-border/50 bg-background/20 backdrop-blur-sm px-3 py-1.5 text-center">
+                  <div className="w-full rounded-lg border border-border/50 bg-background/40 backdrop-blur-sm px-3 py-1.5 text-center">
                     <p className="font-display text-sm font-bold">{shortName(r2)}</p>
                     <p className="text-[10px] text-muted-foreground font-mono">{r2.gap ?? "—"}</p>
                   </div>
                 </div>
                 <div className="flex flex-col items-center gap-0.5 flex-1 -translate-y-1.5">
                   <span className="font-mono text-[9px] text-[var(--pos-gold)] tracking-widest">P1</span>
-                  <div className="w-full rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-center">
+                  <div className="w-full rounded-lg border border-yellow-500/40 bg-yellow-500/10 backdrop-blur-sm px-3 py-2 text-center">
                     <p className="font-display text-base font-extrabold text-[var(--pos-gold)]">{shortName(r1)}</p>
                     <p className="text-[10px] text-muted-foreground font-mono">{r1.time ?? "—"}</p>
                   </div>
                 </div>
-                <div className="flex flex-col items-center gap-0.5 flex-1 opacity-80">
+                <div className="flex flex-col items-center gap-0.5 flex-1">
                   <span className="font-mono text-[9px] text-[var(--pos-bronze)] tracking-widest">P3</span>
-                  <div className="w-full rounded-lg border border-border/50 bg-background/20 backdrop-blur-sm px-3 py-1.5 text-center">
+                  <div className="w-full rounded-lg border border-border/50 bg-background/40 backdrop-blur-sm px-3 py-1.5 text-center">
                     <p className="font-display text-sm font-bold">{shortName(r3)}</p>
                     <p className="text-[10px] text-muted-foreground font-mono">{r3.gap ?? "—"}</p>
                   </div>
