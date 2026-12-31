@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { and, eq, gt } from "drizzle-orm";
+import { db } from "@/db";
+import { errorLog } from "@/db/schema";
 import { verifyCronSecret } from "@/lib/cron-auth";
 import { fetchAndCacheNews } from "@/lib/scrapers/motorsportNews";
 import { getShowNonF1Series } from "@/lib/app-settings";
@@ -6,6 +9,18 @@ import { logError } from "@/lib/error-log";
 import { prewarmNewsImages } from "@/lib/news-image-prewarm";
 
 const SUPPORTED_SERIES = ["f1", "motogp", "moto2", "wec"] as const;
+
+const RUNS_BEFORE_ALERT = 3;
+// Assumes the hourly schedule in docker-compose.yml: the window holds exactly the previous two runs.
+const FAILURE_WINDOW_MS = 150 * 60 * 1000;
+
+async function isPersistentFailure(): Promise<boolean> {
+  const recent = await db.query.errorLog.findMany({
+    where: and(eq(errorLog.source, "cron/news"), gt(errorLog.createdAt, new Date(Date.now() - FAILURE_WINDOW_MS))),
+  });
+  const failedRuns = recent.filter((row) => (row.context as { allFailed?: boolean } | null)?.allFailed);
+  return failedRuns.length >= RUNS_BEFORE_ALERT - 1;
+}
 
 export async function POST(request: Request) {
   if (!verifyCronSecret(request.headers.get("x-cron-secret"))) {
@@ -37,7 +52,13 @@ export async function POST(request: Request) {
 
     const failed = failedCount === seriesToFetch.length;
     if (errors.length) {
-      await logError({ source: "cron/news", severity: failed ? "error" : "warning", message: errors.join("; ") });
+      const alert = failed && (await isPersistentFailure());
+      await logError({
+        source: "cron/news",
+        severity: alert ? "error" : "warning",
+        message: errors.join("; "),
+        context: { allFailed: failed },
+      });
     }
 
     // News reads are no longer cross-request cached (see src/lib/cache.ts), so
