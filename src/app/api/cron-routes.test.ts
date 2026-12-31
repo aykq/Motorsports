@@ -218,23 +218,75 @@ describe("/api/cron/news with stored articles", () => {
   });
 });
 
+const runNews = async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
+  const pending = news(post(SECRET));
+  await vi.runAllTimersAsync();
+  return pending;
+};
+
 describe("/api/cron/news", () => {
   it("fetches only F1 while other series are hidden", async () => {
-    const { results } = await (await news(post(SECRET))).json();
+    const { results } = await (await runNews()).json();
 
     expect(Object.keys(results)).toEqual(["f1"]);
   });
 
   it("does not report a series as ok when its article list could not be fetched", async () => {
-    const { results } = await (await news(post(SECRET))).json();
+    const { results } = await (await runNews()).json();
 
     expect(results.f1).not.toBe("ok");
   });
 
   it("does not answer with a success status when every series failed", async () => {
-    const response = await news(post(SECRET));
+    const response = await runNews();
 
     expect(response.ok).toBe(false);
+  });
+});
+
+describe("/api/cron/news alerts", () => {
+  const failedRun = (minutesAgo: number, allFailed = true) =>
+    db.insert(errorLog).values({ source: "cron/news", severity: "warning", message: "m", context: { allFailed }, createdAt: new Date(NOW - minutesAgo * 60_000) });
+  const severity = async () => {
+    await runNews();
+    return m.logError.mock.calls.at(-1)?.[0].severity;
+  };
+
+  it("tries the article list three times before giving up", async () => {
+    await runNews();
+
+    expect(m.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("stays quiet when a retry succeeds", async () => {
+    m.fetch.mockRejectedValueOnce(new Error("network down")).mockImplementation(async () => new Response("<html></html>"));
+
+    const response = await runNews();
+
+    expect(response.status).toBe(200);
+    expect(m.logError).not.toHaveBeenCalled();
+  });
+
+  it("only warns on the first and second failed run", async () => {
+    expect(await severity()).toBe("warning");
+    await failedRun(60);
+    expect(await severity()).toBe("warning");
+  });
+
+  it("alerts on the third failed run in a row", async () => {
+    await failedRun(120);
+    await failedRun(60);
+
+    expect(await severity()).toBe("error");
+  });
+
+  it("does not count old or partial failures", async () => {
+    await failedRun(180);
+    await failedRun(120, false);
+    await failedRun(60);
+
+    expect(await severity()).toBe("warning");
   });
 });
 
@@ -246,7 +298,7 @@ describe("/api/cron/news with several series", () => {
       throw new Error("network down");
     });
 
-    const response = await news(post(SECRET));
+    const response = await runNews();
     const body = await response.json();
 
     expect(response.status).toBe(200);

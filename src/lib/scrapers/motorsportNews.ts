@@ -5,6 +5,8 @@ import { eq, inArray } from "drizzle-orm";
 
 const BASE = "https://tr.motorsport.com";
 const TIMEOUT_MS = 15_000;
+const LIST_ATTEMPTS = 3;
+const LIST_RETRY_DELAY_MS = 3_000;
 // Fresh articles are still being corrected, so they are fetched again for a while.
 const REFRESH_PERIOD_MS = 3 * 60 * 60 * 1000;
 
@@ -295,6 +297,17 @@ export interface SyncResult {
   errors: string[];
 }
 
+async function scrapeArticleUrlsWithRetry(listUrl: string, series: string): Promise<string[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await scrapeArticleUrls(listUrl, series);
+    } catch (err) {
+      if (attempt === LIST_ATTEMPTS) throw err;
+      await delay(LIST_RETRY_DELAY_MS);
+    }
+  }
+}
+
 export async function fetchAndCacheNews(seriesSlug: string): Promise<SyncResult> {
   const result: SyncResult = { urlsFound: 0, inserted: 0, skipped: 0, errors: [] };
   const listUrl = SERIES_URLS[seriesSlug];
@@ -302,7 +315,7 @@ export async function fetchAndCacheNews(seriesSlug: string): Promise<SyncResult>
 
   let articleUrls: string[];
   try {
-    articleUrls = await scrapeArticleUrls(listUrl, seriesSlug);
+    articleUrls = await scrapeArticleUrlsWithRetry(listUrl, seriesSlug);
     result.urlsFound = articleUrls.length;
   } catch (err) {
     result.errors.push(`list: ${String(err)}`);
