@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Caladea, IBM_Plex_Mono } from "next/font/google";
+import { Inter, Manrope, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerRegistrar } from "@/components/pwa/ServiceWorkerRegistrar";
 import { ThemeColorSync } from "@/components/pwa/ThemeColorSync";
@@ -13,10 +13,11 @@ const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
 });
-const caladea = Caladea({
-  variable: "--font-caladea",
-  weight: ["400", "700"],
-  subsets: ["latin", "latin-ext"],
+// Display / headings — geometric grotesque, professional
+const manrope = Manrope({
+  variable: "--font-manrope",
+  weight: ["500", "600", "700", "800"],
+  subsets: ["latin"],
 });
 // Data / numbers / times — humanist monospace, tabular
 const plexMono = IBM_Plex_Mono({
@@ -57,7 +58,7 @@ export default async function RootLayout({
   const messages = await getMessages();
 
   return (
-    <html lang={locale} className={`${inter.variable} ${caladea.variable} ${plexMono.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang={locale} className={`${inter.variable} ${manrope.variable} ${plexMono.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col bg-background text-foreground" suppressHydrationWarning>
         <ServiceWorkerRegistrar />
         <NextIntlClientProvider locale={locale} messages={messages}>

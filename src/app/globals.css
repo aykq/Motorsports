@@ -9,9 +9,9 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-plexmono);
-  --font-condensed: var(--font-caladea);
-  --font-heading: var(--font-caladea);
-  --font-display: var(--font-caladea);
+  --font-condensed: var(--font-manrope);
+  --font-heading: var(--font-manrope);
+  --font-display: var(--font-manrope);
   --color-brand: var(--brand);
   --color-f1: var(--f1);
   --color-wec: var(--wec);
